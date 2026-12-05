@@ -78,6 +78,28 @@ impl Tag {
         col("post_tags.deleted_at").is_null()
     }
 
+    /// Deletes it softly (PHP's `delete()`): it keeps its row, slug and relations, and every
+    /// package read skips it.
+    ///
+    /// # Errors
+    ///
+    /// A database error.
+    pub async fn trash(&mut self) -> Result<(), PostsError> {
+        let now = crate::actions::now();
+        laravel::model::update!(self { deleted_at: Some(now) }).await?;
+        Ok(())
+    }
+
+    /// Brings a soft-deleted one back (PHP's `restore()`).
+    ///
+    /// # Errors
+    ///
+    /// A database error.
+    pub async fn restore(&mut self) -> Result<(), PostsError> {
+        laravel::model::update!(self { deleted_at: None }).await?;
+        Ok(())
+    }
+
     /// Deleted rows only.
     #[must_use]
     pub fn only_trashed() -> Condition {

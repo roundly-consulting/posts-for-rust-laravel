@@ -181,3 +181,33 @@ async fn a_post_is_found_by_its_slug(app: Application) -> laravel::Result<()> {
     assert!(api.find_by_slug("hello", None).await?.is_none());
     Ok(())
 }
+
+#[laravel::test(app = common::create)]
+async fn children_come_by_position_then_key(app: Application) -> laravel::Result<()> {
+    let _ = &app;
+    let root = Category::factory().create().await?;
+    let mut second = Category::factory().child_of(&root).create().await?;
+    update!(second { position: 2 }).await?;
+    let mut first = Category::factory().child_of(&root).create().await?;
+    update!(first { position: 1 }).await?;
+    let ids: Vec<_> = root.children().await?.into_iter().map(|child| child.id).collect();
+    assert_eq!(ids, [first.id, second.id]);
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
+async fn categories_and_tags_trash_and_restore(app: Application) -> laravel::Result<()> {
+    let _ = &app;
+    let mut category = Category::factory().create().await?;
+    let mut tag = Tag::factory().create().await?;
+    category.trash().await?;
+    tag.trash().await?;
+    assert!(category.deleted_at.is_some() && tag.deleted_at.is_some());
+    assert_eq!(Category::query().filter(Category::kept()).count().await?, 0);
+    assert_eq!(Tag::query().filter(Tag::kept()).count().await?, 0);
+    category.restore().await?;
+    tag.restore().await?;
+    assert_eq!(Category::query().filter(Category::kept()).count().await?, 1);
+    assert_eq!(Tag::query().filter(Tag::kept()).count().await?, 1);
+    Ok(())
+}

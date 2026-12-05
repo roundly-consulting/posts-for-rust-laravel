@@ -493,15 +493,13 @@ impl PostFactory {
 
     /// Written by `author`.
     ///
-    /// # Panics
+    /// # Errors
     ///
-    /// When the reference's key doesn't fit the author key type.
-    #[must_use]
-    pub fn for_author(self, author: &ModelRef) -> Self {
+    /// [`PostsError::UnsupportedKey`] when the reference's key doesn't fit the author key type.
+    pub fn for_author(self, author: &ModelRef) -> Result<Self, PostsError> {
         let kind = author.kind.clone();
-        #[allow(clippy::expect_used)]
-        let id = keys::author_id(author).expect("the author key fits the author key type");
-        self.state(move |post, _| post.author_type(Some(kind.clone())).author_id(Some(id)))
+        let id = keys::author_id(author)?;
+        Ok(self.state(move |post, _| post.author_type(Some(kind.clone())).author_id(Some(id))))
     }
 
     /// With these titles, by locale.

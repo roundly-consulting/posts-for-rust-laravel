@@ -7,10 +7,20 @@ use laravel::model::update;
 use laravel::routing::Bound;
 use laravel::testing::prelude::*;
 use package_toolkit_for_rust_laravel::locale;
-use posts_for_rust_laravel::{Post, RoutedPost, Translatable, locale_map, posts};
+use posts_for_rust_laravel::{
+    Category, Post, RoutedCategory, RoutedPost, RoutedTag, Tag, Translatable, locale_map, posts,
+};
 
 async fn show(Bound(post): Bound<RoutedPost>) -> laravel::Result<String> {
     Ok(format!("{}|{}", post.translated_title(), post.route_key()))
+}
+
+async fn show_category(Bound(category): Bound<RoutedCategory>) -> String {
+    category.translated_name()
+}
+
+async fn show_tag(Bound(tag): Bound<RoutedTag>) -> String {
+    tag.translate("name")
 }
 
 fn routed(envs: &[(&str, &str)]) -> Application {
@@ -18,6 +28,8 @@ fn routed(envs: &[(&str, &str)]) -> Application {
         .with_routing(|routing, _| {
             routing.web(|route| {
                 route.get("/posts/{post}", show);
+                route.get("/categories/{category}", show_category);
+                route.get("/tags/{tag}", show_tag);
             });
         })
         .create()
@@ -133,5 +145,28 @@ async fn slugs_lock_once_published_when_asked(app: Application) -> laravel::Resu
     assert!(error.slug().is_some(), "{error:?}");
     let rule = Post::slug_rule(Some(&post));
     let _ = rule;
+    Ok(())
+}
+
+#[laravel::test(app = create_routed)]
+async fn categories_and_tags_bind_by_their_slug(app: Application) -> laravel::Result<()> {
+    let mut category = laravel::model::create!(Category {
+        name: Some(locale_map([("en", "Rust News")])),
+    })
+    .await?;
+    let tag = laravel::model::create!(Tag {
+        name: Some(locale_map([("en", "Async")])),
+    })
+    .await?;
+    app.get("/categories/rust-news")
+        .await
+        .assert_ok()
+        .assert_see("Rust News");
+    app.get("/tags/async").await.assert_ok().assert_see("Async");
+    app.get(format!("/categories/{}", category.id)).await.assert_status(404);
+    app.get("/tags/unknown").await.assert_status(404);
+    app.get(format!("/tags/{}", tag.id)).await.assert_status(404);
+    category.trash().await?;
+    app.get("/categories/rust-news").await.assert_status(404);
     Ok(())
 }
