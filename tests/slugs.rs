@@ -213,3 +213,43 @@ async fn the_rule_rejects_a_taken_slug(app: Application) -> laravel::Result<()> 
         .assert_ok();
     Ok(())
 }
+
+#[test]
+fn a_server_class_slug_or_media_failure_stays_a_500() {
+    use sluggable_for_rust_laravel::SluggableError;
+    // A database failure inside sluggable: reported as a 500, never hidden as a 422.
+    let database = || SluggableError::Framework(laravel::Error::msg("connection refused"));
+    let error = PostsError::from(database());
+    assert_eq!(laravel::Error::from(error.clone()).status(), 500, "{error:?}");
+    assert!(matches!(error, PostsError::Framework(_)), "{error:?}");
+    assert!(error.slug().is_some());
+    let lifted = PostsError::lift(laravel::Error::from(database()));
+    assert!(matches!(lifted, PostsError::Framework(_)), "{lifted:?}");
+    // A client-class refusal keeps its 422.
+    let moved = PostsError::lift(laravel::Error::from(SluggableError::NotFound {
+        model: "post".to_owned(),
+        slug: "gone".to_owned(),
+    }));
+    assert!(matches!(moved, PostsError::Slug(_)), "{moved:?}");
+}
+
+#[laravel::test(app = common::create)]
+async fn odd_translation_maps_from_another_writer_still_read(app: Application) -> laravel::Result<()> {
+    let _ = &app;
+    let post = titled([("en", "Hello")]).await?;
+    laravel::db::table("posts")
+        .filter(laravel::db::col("id").eq(post.id))
+        .update(laravel::db::values! {
+            title: laravel::db::Json(json!({"en": null, "sk": "Ahoj", "de": 5})),
+            perex: laravel::db::Json(json!([])),
+        })
+        .await?;
+    let found = Post::query().get().await?;
+    assert_eq!(found.len(), 1);
+    assert_eq!(
+        found[0].translations("title"),
+        BTreeMap::from([("sk".to_owned(), "Ahoj".to_owned())])
+    );
+    assert!(found[0].translations("perex").is_empty());
+    Ok(())
+}

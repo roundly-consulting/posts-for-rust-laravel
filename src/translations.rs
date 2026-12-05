@@ -1,14 +1,51 @@
 //! Per-locale attributes (the PHP twin's `HasTranslatableAttributes`): each translatable column
 //! holds one JSON map of locale → value, read for a locale through a fallback chain.
 
-use laravel::db::Json;
+use laravel::db;
 use package_toolkit_for_rust_laravel::locale;
-use sluggable_for_rust_laravel::LocaleMap;
+use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::Value;
+use sluggable_for_rust_laravel::{LocaleMap, LocaleMapValue};
 
 use crate::config::PostsConfig;
 
 /// A translatable column's stored value.
-pub type Translations = Option<Json<LocaleMap>>;
+pub type Translations = Option<LocaleValues>;
+
+/// A translatable column's locale → value map, read leniently like the PHP twin's
+/// `HasTranslatableAttributes`: a value that isn't a string (`null`, a number, a list) is left
+/// out, and anything but a JSON object (PHP's empty `[]`) reads as an empty map, so one odd row
+/// written by another application never breaks a list query.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, db::Json)]
+#[serde(transparent)]
+pub struct LocaleValues(pub LocaleMap);
+
+impl<'de> Deserialize<'de> for LocaleValues {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let map = match Value::deserialize(deserializer)? {
+            Value::Object(entries) => entries
+                .into_iter()
+                .filter_map(|(locale, value)| match value {
+                    Value::String(text) => Some((locale, text)),
+                    _ => None,
+                })
+                .collect(),
+            _ => LocaleMap::new(),
+        };
+        Ok(Self(map))
+    }
+}
+
+/// Lets sluggable read and write these columns.
+impl LocaleMapValue for LocaleValues {
+    fn to_locale_map(&self) -> LocaleMap {
+        self.0.clone()
+    }
+
+    fn from_locale_map(map: LocaleMap) -> Self {
+        Self(map)
+    }
+}
 
 /// A model with per-locale attributes. Implemented by [`Post`](crate::Post),
 /// [`Category`](crate::Category) and [`Tag`](crate::Tag).
@@ -52,7 +89,7 @@ pub trait Translatable {
         if let Some(column) = self.translation_column_mut(key) {
             let mut map = column.take().map_or_else(LocaleMap::new, |map| map.0);
             map.insert(locale.to_owned(), value.to_owned());
-            *column = Some(Json(map));
+            *column = Some(LocaleValues(map));
         }
         self
     }
@@ -77,8 +114,8 @@ pub(crate) fn read(map: &LocaleMap, locale: &str, use_fallback: bool) -> String 
 
 /// A translatable column's value from `(locale, value)` pairs, for `create!`, factories and
 /// tests: `locale_map([("en", "Hello"), ("sk", "Ahoj")])`.
-pub fn locale_map<'a>(pairs: impl IntoIterator<Item = (&'a str, &'a str)>) -> Json<LocaleMap> {
-    Json(
+pub fn locale_map<'a>(pairs: impl IntoIterator<Item = (&'a str, &'a str)>) -> LocaleValues {
+    LocaleValues(
         pairs
             .into_iter()
             .map(|(locale, value)| (locale.to_owned(), value.to_owned()))

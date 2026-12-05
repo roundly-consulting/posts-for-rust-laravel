@@ -45,14 +45,16 @@ pub enum PostsError {
     #[status(422)]
     UnsupportedKey(ModelRef),
 
-    /// Sluggable refused a slug (a locked slug changed, a manual slug taken, …). Its own
-    /// [`SluggableError`] is inside: [`PostsError::slug`] reads it.
+    /// Sluggable refused a slug with a client status (a `4xx`). Its own [`SluggableError`] is
+    /// inside: [`PostsError::slug`] reads it. A server-class sluggable error (a taken or locked
+    /// slug, a database failure, …) is a [`PostsError::Framework`], answered `500` and reported,
+    /// as the PHP twin lets it bubble up.
     #[error("{0}")]
     #[status(422)]
     Slug(laravel::Error),
 
-    /// The media library refused or failed. Its own [`MediaError`] is inside: [`PostsError::media`]
-    /// reads it.
+    /// The media library refused with a client status (a `4xx`). Its own [`MediaError`] is inside:
+    /// [`PostsError::media`] reads it. A server-class media error is a [`PostsError::Framework`].
     #[error("{0}")]
     #[status(422)]
     Media(laravel::Error),
@@ -82,7 +84,7 @@ impl From<ConfigError> for PostsError {
 
 impl From<SluggableError> for PostsError {
     fn from(error: SluggableError) -> Self {
-        Self::Slug(laravel::Error::from(error))
+        Self::refusal(laravel::Error::from(error), Self::Slug)
     }
 }
 
@@ -90,7 +92,7 @@ impl From<MediaError> for PostsError {
     fn from(error: MediaError) -> Self {
         match error {
             MediaError::Framework(inner) => Self::lift(inner),
-            other => Self::Media(laravel::Error::from(other)),
+            other => Self::refusal(laravel::Error::from(other), Self::Media),
         }
     }
 }
@@ -116,19 +118,29 @@ impl PostsError {
             return posts.clone();
         }
         if error.downcast_ref::<SluggableError>().is_some() {
-            return Self::Slug(error);
+            return Self::refusal(error, Self::Slug);
         }
         if error.downcast_ref::<MediaError>().is_some() {
-            return Self::Media(error);
+            return Self::refusal(error, Self::Media);
         }
         Self::Framework(error)
+    }
+
+    /// A dependency's error as `wrap` (a `422`) when its own status is a client one, else as a
+    /// framework error: a `4xx` is never reported, so a database failure must stay a `500`.
+    fn refusal(error: laravel::Error, wrap: fn(laravel::Error) -> Self) -> Self {
+        if error.status().is_server_error() {
+            Self::Framework(error)
+        } else {
+            wrap(error)
+        }
     }
 
     /// Sluggable's error, when it refused a slug.
     #[must_use]
     pub fn slug(&self) -> Option<&SluggableError> {
         match self {
-            Self::Slug(error) => error.downcast_ref::<SluggableError>(),
+            Self::Slug(error) | Self::Framework(error) => error.downcast_ref::<SluggableError>(),
             _ => None,
         }
     }
@@ -137,7 +149,7 @@ impl PostsError {
     #[must_use]
     pub fn media(&self) -> Option<&MediaError> {
         match self {
-            Self::Media(error) => error.downcast_ref::<MediaError>(),
+            Self::Media(error) | Self::Framework(error) => error.downcast_ref::<MediaError>(),
             _ => None,
         }
     }

@@ -60,7 +60,7 @@ fn raw(moment: Option<Timestamp>) -> Value {
     })
 }
 
-fn map(column: Option<&db::Json<sluggable_for_rust_laravel::LocaleMap>>) -> Value {
+fn map(column: Option<&posts_for_rust_laravel::LocaleValues>) -> Value {
     column.map_or(Value::Null, |map| json!(map.0))
 }
 

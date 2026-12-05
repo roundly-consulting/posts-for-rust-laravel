@@ -67,11 +67,11 @@ pub use manager::PostsManager;
 pub use media::IMAGE_MIME_TYPES;
 pub use models::{Category, CategoryFactory, CategoryPost, Post, PostFactory, PostTag, Tag, TagFactory};
 pub use provider::PostsServiceProvider;
-pub use routing::RoutedPost;
+pub use routing::{RoutedCategory, RoutedPost, RoutedTag};
 pub use seo::{iso8601, script_json};
 pub use tokens::extract_uuids;
 pub use traits::HasPosts;
-pub use translations::{Translatable, Translations, locale_map};
+pub use translations::{LocaleValues, Translatable, Translations, locale_map};
 
 /// The view namespace: `posts::meta`, `posts::json-ld`.
 pub const NAMESPACE: &str = "posts";
@@ -80,7 +80,12 @@ pub const NAMESPACE: &str = "posts";
 ///
 /// # Errors
 ///
-/// Outside an application, or before the provider registered it.
+/// Outside an application (it never panics there), or before the provider registered it.
 pub async fn posts() -> laravel::Result<Inject<dyn PostsApi>> {
+    if laravel::context::Context::current().is_none() {
+        return Err(laravel::Error::msg(
+            "posts() runs inside an application: no application is running on this task",
+        ));
+    }
     laravel::resolve::<dyn PostsApi>().await
 }
