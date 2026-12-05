@@ -39,7 +39,7 @@ impl PublishDuePosts {
         for id in listed {
             let claimed = super::transaction(async move || {
                 let Some(post) = Post::query()
-                    .filter(Post::id.eq(id) & due())
+                    .filter(Post::id.eq(id) & due() & Post::kept())
                     .lock_for_update()
                     .first()
                     .await?

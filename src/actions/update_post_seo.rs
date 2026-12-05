@@ -24,16 +24,23 @@ impl UpdatePostSeo {
     pub async fn execute(&self, post: &Post, data: &SeoData) -> Result<Post, PostsError> {
         let mut changed = post.clone();
         changed.set_seo(data);
-        let mut saved = post.clone();
+        let saved = post.clone();
         if !saved.exists() {
             return super::persist(&changed).await;
         }
-        update!(saved {
-            meta_title: changed.meta_title,
-            meta_description: changed.meta_description,
-            seo: changed.seo,
+        // The slug may come from a meta column (`POSTS_SLUGS_SOURCE`), so the write can race.
+        super::slugged::<Post, _, _, _>(|| {
+            let (mut saved, changed) = (saved.clone(), changed.clone());
+            async move {
+                update!(saved {
+                    meta_title: changed.meta_title,
+                    meta_description: changed.meta_description,
+                    seo: changed.seo,
+                })
+                .await?;
+                Ok(saved)
+            }
         })
-        .await?;
-        Ok(saved)
+        .await
     }
 }

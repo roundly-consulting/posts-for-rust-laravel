@@ -36,15 +36,16 @@ impl SyncPostTags {
                         .order_by(Tag::id.asc())
                         .first()
                         .await?;
-                    match existing {
-                        Some(tag) => tag.id,
-                        None => {
-                            create!(Tag {
-                                name: Some(crate::translations::locale_map([(locale.as_str(), name.as_str())])),
-                            })
-                            .await?
-                            .id
-                        }
+                    if let Some(tag) = existing {
+                        tag.id
+                    } else {
+                        let names = crate::translations::locale_map([(locale.as_str(), name.as_str())]);
+                        super::slugged::<Tag, _, _, _>(|| {
+                            let names = names.clone();
+                            async move { create!(Tag { name: Some(names) }).await }
+                        })
+                        .await?
+                        .id
                     }
                 }
             };

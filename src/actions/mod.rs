@@ -32,6 +32,24 @@ pub(crate) async fn transaction<T>(work: impl AsyncFnOnce() -> Result<T, PostsEr
         .map_err(PostsError::lift)
 }
 
+/// Runs `write` (a `create!` or `update!` of `M`) through sluggable's collision retry, as the PHP
+/// twin's `HasSlug` wraps every insert and update: a write that loses a slug race to a concurrent
+/// one runs again with the next free slug instead of failing on the unique index.
+pub(crate) async fn slugged<M, T, F, Fut>(write: F) -> Result<T, PostsError>
+where
+    M: sluggable_for_rust_laravel::Sluggable,
+    F: FnMut() -> Fut,
+    Fut: std::future::Future<Output = laravel::Result<T>>,
+{
+    sluggable_for_rust_laravel::retrying::<M, T, F, Fut>(write)
+        .await
+        .map_err(|error| match error {
+            // The write's own error (a hook's refusal, a database failure): lift what it carries.
+            sluggable_for_rust_laravel::SluggableError::Framework(inner) => PostsError::lift(inner),
+            other => PostsError::from(other),
+        })
+}
+
 /// Now, truncated to the whole second (the PHP twin's `timestamp` columns).
 pub(crate) fn now() -> Timestamp {
     second(laravel::now().timestamp())

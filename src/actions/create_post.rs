@@ -93,18 +93,24 @@ pub(crate) fn hydrate(data: &data::CreatePost) -> Result<Post, PostsError> {
 ///
 /// A slug or database error.
 pub(crate) async fn persist(post: &Post) -> Result<Post, PostsError> {
-    Ok(create!(Post {
-        status: post.status,
-        published_at: post.published_at,
-        title: post.title.clone(),
-        slug: post.slug.clone(),
-        perex: post.perex.clone(),
-        content: post.content.clone(),
-        meta_title: post.meta_title.clone(),
-        meta_description: post.meta_description.clone(),
-        seo: post.seo.clone(),
-        author_type: post.author_type.clone(),
-        author_id: post.author_id,
+    super::slugged::<Post, _, _, _>(|| {
+        let post = post.clone();
+        async move {
+            create!(Post {
+                status: post.status,
+                published_at: post.published_at,
+                title: post.title,
+                slug: post.slug,
+                perex: post.perex,
+                content: post.content,
+                meta_title: post.meta_title,
+                meta_description: post.meta_description,
+                seo: post.seo,
+                author_type: post.author_type,
+                author_id: post.author_id,
+            })
+            .await
+        }
     })
-    .await?)
+    .await
 }
