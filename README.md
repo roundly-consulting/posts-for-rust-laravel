@@ -36,7 +36,8 @@ cargo add posts-for-rust-laravel
 ## Usage
 
 Register the providers (posts get their slugs from sluggable, store their images with the media
-library, and are likeable and reportable), naming your author models:
+library, and are likeable and reportable, which moderates through approvals), naming your author
+models:
 
 ```rust
 use posts_for_rust_laravel::{HasPosts, Post, PostsServiceProvider};
@@ -47,6 +48,7 @@ Application::configure().with_providers(|providers| {
     providers.add(SluggableServiceProvider::default());
     providers.add(MediaLibraryServiceProvider::default().model::<Post>());
     providers.add(LikesServiceProvider);
+    providers.add(ApprovalsServiceProvider::new()); // reports moderate through approvals
     providers.add(ReportsServiceProvider::new().reportable::<Post>());
     providers.add(PostsServiceProvider::new().author::<User>());
 });

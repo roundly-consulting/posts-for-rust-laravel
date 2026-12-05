@@ -46,3 +46,21 @@ async fn posts_need_registering_with_the_media_library() {
     let error = booted.err().map_or_else(String::new, |error| error.to_string());
     assert!(error.contains("MediaLibraryServiceProvider"), "{error}");
 }
+
+#[tokio::test]
+async fn posts_outside_an_application_is_an_error() {
+    assert!(posts_for_rust_laravel::posts().await.is_err());
+}
+
+#[test]
+fn a_factory_author_whose_key_doesnt_fit_is_an_error() {
+    use package_toolkit_for_rust_laravel::reference::{ModelRef, RefKey};
+    let author = ModelRef::new("user", RefKey::String("not-a-key".to_owned()));
+    let refused = posts_for_rust_laravel::Post::factory().for_author(&author);
+    if posts_for_rust_laravel::author_key_type() == "bigint" {
+        assert!(matches!(
+            refused,
+            Err(posts_for_rust_laravel::PostsError::UnsupportedKey(_))
+        ));
+    }
+}

@@ -246,6 +246,17 @@ impl PostsConfig {
             keys::primary_key_type(),
             "uuid-ids / ulid-ids",
         )?;
+        if self.slug_history && keys::primary_key_type() != "bigint" {
+            // Sluggable's history table keys its rows by an integer `sluggable_id`.
+            return Err(ConfigError::invalid(
+                "posts.slugs.history",
+                "true",
+                format!(
+                    "false on a {} key build: slug history stores integer keys only",
+                    keys::primary_key_type()
+                ),
+            ));
+        }
         self.slug_source()?;
         self.default_card()?;
         self.json_ld_type()?;
@@ -494,6 +505,22 @@ mod tests {
         assert_eq!(config.responsive_widths().ok(), Some(None));
         assert_eq!(config.on_resolved().ok(), Some(Some(OnResolved::Archive)));
         assert_eq!(config.slug_fallback_locale(), "en");
+    }
+
+    #[test]
+    fn slug_history_needs_integer_post_keys() {
+        let config = PostsConfig {
+            key_type: keys::author_key_type().to_owned(),
+            primary_key_type: keys::primary_key_type().to_owned(),
+            slug_history: true,
+            ..PostsConfig::default()
+        };
+        let refused = config.validate().err().map(|error| error.to_string());
+        if keys::primary_key_type() == "bigint" {
+            assert_eq!(refused, None);
+        } else {
+            assert!(refused.is_some_and(|message| message.contains("posts.slugs.history")));
+        }
     }
 
     #[test]

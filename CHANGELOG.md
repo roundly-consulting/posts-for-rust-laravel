@@ -6,6 +6,28 @@ All notable changes to `posts-for-rust-laravel` are documented in this file. The
 
 ## Unreleased
 
+### Fixed
+
+- Server-class sluggable and media errors (a database failure, a taken or locked slug, retries
+  exhausted) answer 500 and are reported instead of a 422.
+- Package writes run through sluggable's collision retry: a save that loses a slug race takes the
+  next suffix.
+- `posts()` returns an error outside an application instead of panicking.
+- The due run never publishes a post trashed after it listed it.
+- A failed media warm-up push no longer fails a publish; it is reported.
+- Translation maps read leniently (`LocaleValues`): non-string values and PHP's `[]` no longer
+  break a query.
+- `Category::children()` orders by position, then key.
+- `POSTS_SLUG_HISTORY=true` is refused at boot on uuid/ulid post builds.
+
+### Added
+
+- `trash()` / `restore()` on `Category` and `Tag`; `RoutedCategory` and `RoutedTag` bind by slug.
+
+### Changed
+
+- `PostFactory::for_author` returns a `Result` instead of panicking on a key that doesn't fit.
+
 ### Added
 
 - The Rust twin of `posts-for-laravel` 2.0.1: the same tables, slugs, meta tags, JSON-LD and media
