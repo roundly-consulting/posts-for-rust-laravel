@@ -1,31 +1,78 @@
 [package]
-name = "package-template-for-rust-laravel"
+name = "posts-for-rust-laravel"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.99"
-description = "Package Template for Laravel Rust."
+description = "A multilingual, SEO-ready blog engine for Laravel Rust: per-locale posts, scheduled publishing, categories, tags, slugs, media, likes and reports."
 license = "MIT"
 authors = ["Andrej Mihaliak <andrej@mihaliak.com>"]
-repository = "https://github.com/roundly-consulting/package-template-for-rust-laravel"
-homepage = "https://roundly-consulting.com/open-source/docs/package-template-for-rust-laravel"
-documentation = "https://docs.rs/package-template-for-rust-laravel"
+repository = "https://github.com/roundly-consulting/posts-for-rust-laravel"
+homepage = "https://roundly-consulting.com/open-source/docs/posts-for-rust-laravel"
+documentation = "https://docs.rs/posts-for-rust-laravel"
 readme = "README.md"
-keywords = ["laravel", "laravel-rust"]
-categories = ["web-programming"]
-include = ["src/**", "resources/**", "Cargo.toml", "README.md", "LICENSE.md", "CHANGELOG.md"]
+keywords = ["laravel", "laravel-rust", "blog", "cms", "seo"]
+categories = ["web-programming", "database"]
+include = ["src/**", "resources/**", "database/**", "build.rs", "Cargo.toml", "README.md", "LICENSE.md", "CHANGELOG.md"]
 
-# A crate with models and migrations adds the driver passthrough features and docs.rs metadata
-# (see the rust-laravel-package-developer skill, "Cargo.toml"), sets FEATURES: sqlite in both
-# workflows, and uncomments the PostgreSQL leg in run-tests.yml.
+[features]
+sqlite = [
+    "laravel-rust/database-sqlite",
+    "package-toolkit-for-rust-laravel/sqlite",
+    "approvals-for-rust-laravel/sqlite",
+    "likes-for-rust-laravel/sqlite",
+    "media-library-for-rust-laravel/sqlite",
+    "reports-for-rust-laravel/sqlite",
+    "sluggable-for-rust-laravel/sqlite",
+]
+postgres = [
+    "laravel-rust/database-postgres",
+    "package-toolkit-for-rust-laravel/postgres",
+    "approvals-for-rust-laravel/postgres",
+    "likes-for-rust-laravel/postgres",
+    "media-library-for-rust-laravel/postgres",
+    "reports-for-rust-laravel/postgres",
+    "sluggable-for-rust-laravel/postgres",
+]
+mysql = [
+    "laravel-rust/database-mysql",
+    "package-toolkit-for-rust-laravel/mysql",
+    "approvals-for-rust-laravel/mysql",
+    "likes-for-rust-laravel/mysql",
+    "media-library-for-rust-laravel/mysql",
+    "reports-for-rust-laravel/mysql",
+    "sluggable-for-rust-laravel/mysql",
+]
+# The posts tables' own key (`POSTS_PRIMARY_KEY_TYPE`): a ULID or a version 7 UUID instead of an
+# auto-incrementing integer. Pick at most one.
+ulid-ids = []
+uuid-ids = []
+# The author models' key (`POSTS_KEY_TYPE`): a ULID or a UUID instead of an integer.
+ulid-keys = []
+uuid-keys = []
+
+[package.metadata.docs.rs]
+features = ["sqlite"]
 
 [dependencies]
-laravel-rust = { version = "0.2", default-features = false }
-package-toolkit-for-rust-laravel = { version = "0.1", path = "../package-toolkit-for-rust-laravel" }
+laravel-rust = { version = "0.2", default-features = false, features = ["database", "minijinja"] }
+package-toolkit-for-rust-laravel = { version = "0.1", path = "../package-toolkit-for-rust-laravel", features = ["database"] }
+enums-for-rust-laravel = { version = "0.1", path = "../enums-for-rust-laravel" }
+approvals-for-rust-laravel = { version = "0.1", path = "../approvals-for-rust-laravel" }
+likes-for-rust-laravel = { version = "0.1", path = "../likes-for-rust-laravel" }
+media-library-for-rust-laravel = { version = "0.1", path = "../media-library-for-rust-laravel" }
+reports-for-rust-laravel = { version = "0.1", path = "../reports-for-rust-laravel" }
+sluggable-for-rust-laravel = { version = "0.1", path = "../sluggable-for-rust-laravel" }
+regex = "1"
 serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+thiserror = "2"
+tokio = { version = "1", features = ["rt"] }
 
 [dev-dependencies]
-laravel-rust = { version = "0.2", default-features = false }
-testing-for-rust-laravel = { version = "0.1", path = "../testing-for-rust-laravel" }
+laravel-rust = { version = "0.2", default-features = false, features = ["database-sqlite"] }
+testing-for-rust-laravel = { version = "0.1", path = "../testing-for-rust-laravel", features = ["schema"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+serde_json = { version = "1", features = ["preserve_order"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 
 [lints.rust]

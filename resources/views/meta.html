@@ -1,0 +1,13 @@
+{# The post's SEO tags, one per line; a tag whose value is empty is left out. Values arrive escaped. #}{% if meta_title %}<title>{{ meta_title }}</title>
+{% endif %}{% if meta_description %}<meta name="description" content="{{ meta_description }}">
+{% endif %}{% if robots %}<meta name="robots" content="{{ robots }}">
+{% endif %}{% if canonical %}<link rel="canonical" href="{{ canonical }}">
+{% endif %}{% if og_title %}<meta property="og:title" content="{{ og_title }}">
+{% endif %}{% if og_description %}<meta property="og:description" content="{{ og_description }}">
+{% endif %}{% if og_type %}<meta property="og:type" content="{{ og_type }}">
+{% endif %}{% if og_image %}<meta property="og:image" content="{{ og_image }}">
+{% endif %}{% if og_site_name %}<meta property="og:site_name" content="{{ og_site_name }}">
+{% endif %}{% if twitter_card %}<meta name="twitter:card" content="{{ twitter_card }}">
+{% endif %}{% if twitter_site %}<meta name="twitter:site" content="{{ twitter_site }}">
+{% endif %}{% if twitter_creator %}<meta name="twitter:creator" content="{{ twitter_creator }}">
+{% endif %}

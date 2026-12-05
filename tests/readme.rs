@@ -1,62 +1,48 @@
 //! The README's usage example, run as written.
 
-use std::sync::Arc;
+mod common;
 
 use laravel::testing::prelude::*;
-use package_template_for_rust_laravel::{
-    PackageTemplateApi, PackageTemplateFake, PackageTemplateServiceProvider, package_template,
-};
-use package_toolkit_for_rust_laravel::locale;
+use laravel::time::Timestamp;
+use package_toolkit_for_rust_laravel::reference::ModelRef;
+use posts_for_rust_laravel::{HasPosts, PostStatus, posts};
 
-fn create() -> Application {
-    testing_for_rust_laravel::app::configure(env!("CARGO_MANIFEST_DIR"), PackageTemplateServiceProvider).create()
-}
-
-fn create_repeating() -> Application {
-    testing_for_rust_laravel::app::configure(env!("CARGO_MANIFEST_DIR"), PackageTemplateServiceProvider)
-        .with_envs([("PACKAGE_TEMPLATE_REPEAT", "2")])
-        .create()
-}
-
-#[laravel::test(app = create)]
+#[laravel::test(app = common::create)]
 async fn the_readme_example_works(app: Application) -> laravel::Result<()> {
-    let _ = &app;
-    assert_eq!(package_template().await?.greet("Ada").await?, "Hello, Ada!");
+    app.travel_to(
+        "2026-09-28T12:00:00Z"
+            .parse::<Timestamp>()
+            .map_err(|error| laravel::Error::msg(error.to_string()))?,
+    );
+    let user = common::author("Ada").await?;
+    let next_monday: Timestamp = "2026-10-05T08:00:00Z"
+        .parse()
+        .map_err(|_| laravel::Error::msg("date"))?;
 
-    locale::set("sk");
-    assert_eq!(package_template().await?.greet("Ada").await?, "Ahoj, Ada!");
+    let post = posts()
+        .await?
+        .draft()
+        .title("en", "Hello World")
+        .title("sk", "Ahoj svet")
+        .content("en", "<p>Our first post.</p>")
+        .by(ModelRef::of(&user))
+        .tags(["rust", "laravel"])
+        .schedule(next_monday)
+        .await?; // the posts:publish-scheduled command publishes it
+
+    let found = posts().await?.find_by_slug("ahoj-svet", None).await?; // a slug in any locale
+    let live = posts().await?.published().get().await?; // live posts only, never trashed ones
+    let meta = post.render_meta_tags().await?; // <title>, Open Graph and Twitter tags
+
+    assert_eq!(post.status, PostStatus::Scheduled);
+    assert_eq!(found.map(|found| found.id), Some(post.id));
+    assert_eq!(live.len(), 0);
+    assert!(meta.contains("<title>Hello World</title>"), "{meta}");
+    assert_eq!(post.live_tags().await?.len(), 2);
+    assert_eq!(user.posts().await?.count().await?, 1);
+
+    app.travel_to(next_monday);
+    app.command("posts:publish-scheduled").await.assert_successful();
+    assert_eq!(posts().await?.published().count().await?, 1);
     Ok(())
-}
-
-#[laravel::test(app = create_repeating)]
-async fn the_greeting_repeats_as_configured(app: Application) -> laravel::Result<()> {
-    let _ = &app;
-    assert_eq!(package_template().await?.greet("Ada").await?, "Hello, Ada! Hello, Ada!");
-    Ok(())
-}
-
-#[laravel::test(app = create)]
-async fn the_fake_records_calls(app: Application) -> laravel::Result<()> {
-    let fake = Arc::new(PackageTemplateFake::default());
-    app.swap_as(fake.clone() as Arc<dyn PackageTemplateApi>);
-    fake.assert_nothing_greeted();
-
-    assert_eq!(package_template().await?.greet("Ada").await?, "greeted Ada");
-    fake.assert_greeted("Ada");
-    assert_eq!(fake.greeted(), vec!["Ada".to_owned()]);
-    Ok(())
-}
-
-#[test]
-#[should_panic(expected = "wasn't greeted")]
-fn the_fake_fails_on_a_missing_call() {
-    PackageTemplateFake::default().assert_greeted("Ada");
-}
-
-#[test]
-#[should_panic(expected = "PACKAGE_TEMPLATE_REPEAT")]
-fn an_out_of_range_setting_stops_the_app() {
-    let _ = testing_for_rust_laravel::app::configure(env!("CARGO_MANIFEST_DIR"), PackageTemplateServiceProvider)
-        .with_envs([("PACKAGE_TEMPLATE_REPEAT", "9")])
-        .create();
 }

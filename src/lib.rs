@@ -1,39 +1,86 @@
-//! Package Template for Laravel Rust.
+//! Posts for Laravel Rust: a multilingual, SEO-ready blog engine. Per-locale posts with a
+//! publishing lifecycle (draft → scheduled → published → archived) decided under a row lock,
+//! scheduled publishing that is safe under overlapping runs, per-locale slugs, categories as a
+//! loop-free tree, tags, SEO meta tags and JSON-LD, featured / gallery / inline media, likes and
+//! reports that take a post off the site.
 //!
 //! The public API comes in three layers that run the same code:
 //!
-//! - [`package_template()`]: the facade stand-in, resolving the [`PackageTemplateApi`] contract
-//!   from the container (a test can swap in [`PackageTemplateFake`]);
-//! - [`PackageTemplateManager`]: the contract's implementation, for dependency injection;
+//! - [`posts()`]: the facade stand-in, resolving the [`PostsApi`] contract from the container (a
+//!   test can swap in [`PostsFake`]);
+//! - [`PostsManager`]: the contract's implementation, for dependency injection;
 //! - [`actions`]: the use cases themselves.
 //!
-//! Register [`PackageTemplateServiceProvider`] in your application:
+//! Register [`PostsServiceProvider`] (with sluggable, the media library, likes and reports) and
+//! write a post:
 //!
 //! ```ignore
-//! Application::configure().with_providers(|providers| {
-//!     providers.add(package_template_for_rust_laravel::PackageTemplateServiceProvider);
-//! });
+//! let post = posts().await?
+//!     .draft()
+//!     .title("en", "Hello World")
+//!     .content("en", "<p>Hi.</p>")
+//!     .tags(["rust", "laravel"])
+//!     .publish(None)
+//!     .await?;
 //! ```
+//!
+//! Laravel Rust has no global scopes: `Post::query()` sees trashed rows too. The API's reads
+//! filter them out; filter your own queries with [`Post::kept`].
 
 use laravel::container::Inject;
 
 pub mod actions;
+mod authors;
+mod builder;
+mod commands;
 mod config;
 mod contract;
+pub mod data;
+mod enums;
+mod error;
+pub mod events;
 mod fake;
+mod integrations;
+pub mod jobs;
+mod keys;
+mod listeners;
 mod manager;
+mod media;
+mod models;
 mod provider;
+mod routing;
+mod seo;
+mod slugs;
+mod tokens;
+mod traits;
+mod translations;
 
-pub use config::PackageTemplateConfig;
-pub use contract::PackageTemplateApi;
-pub use fake::PackageTemplateFake;
-pub use manager::PackageTemplateManager;
-pub use provider::PackageTemplateServiceProvider;
+pub use authors::Authors;
+pub use builder::PendingPost;
+pub use config::{OnMissing, OnResolved, PostsConfig, SLUG_SOURCES};
+pub use contract::PostsApi;
+pub use enums::PostStatus;
+pub use error::PostsError;
+pub use fake::{PostsFake, RecordedPostCall};
+pub use keys::{AuthorId, PostId, author_key_type, primary_key_type};
+pub use manager::PostsManager;
+pub use media::IMAGE_MIME_TYPES;
+pub use models::{Category, CategoryFactory, CategoryPost, Post, PostFactory, PostTag, Tag, TagFactory};
+pub use provider::PostsServiceProvider;
+pub use routing::RoutedPost;
+pub use seo::{iso8601, script_json};
+pub use tokens::extract_uuids;
+pub use traits::HasPosts;
+pub use translations::{Translatable, Translations, locale_map};
 
-/// The translation namespace: `package-template::messages.greeting`.
-pub const NAMESPACE: &str = "package-template";
+/// The view namespace: `posts::meta`, `posts::json-ld`.
+pub const NAMESPACE: &str = "posts";
 
 /// The package's API, as registered in the container: the manager, or a fake in tests.
-pub async fn package_template() -> laravel::Result<Inject<dyn PackageTemplateApi>> {
-    laravel::resolve::<dyn PackageTemplateApi>().await
+///
+/// # Errors
+///
+/// Outside an application, or before the provider registered it.
+pub async fn posts() -> laravel::Result<Inject<dyn PostsApi>> {
+    laravel::resolve::<dyn PostsApi>().await
 }
