@@ -355,17 +355,19 @@ async fn tags_are_found_or_created_by_their_current_locale_name(app: Application
     Ok(())
 }
 
-/// Trashes post 2 while post 1 is being published by the due run (after the run listed both).
+/// Trashes the other due post while the due run publishes the first (after it listed both).
 fn trashing_the_next_due_post() -> Application {
     common::configure()
         .with_events(|events, _config| {
             events.listen(async |e: laravel::event::Event<PostPublished>| {
-                if e.post_id.to_string() == "1" {
-                    laravel::db::table("posts")
-                        .filter(laravel::db::col("id").eq(2))
-                        .update(laravel::db::values! { deleted_at: laravel::now().timestamp() })
-                        .await?;
-                }
+                laravel::db::table("posts")
+                    .filter(
+                        laravel::db::col("id").ne(e.post_id)
+                            & laravel::db::col("status").eq("scheduled")
+                            & laravel::db::col("deleted_at").is_null(),
+                    )
+                    .update(laravel::db::values! { deleted_at: laravel::now().timestamp() })
+                    .await?;
                 Ok(())
             });
         })
@@ -383,8 +385,8 @@ async fn the_due_run_skips_a_post_trashed_after_it_listed_it(app: Application) -
             .await?;
     }
     assert_eq!(api.publish_due().await?, 1);
-    let second = Post::query().filter(Post::id.eq(2)).first().await?;
-    assert_eq!(second.map(|post| post.status), Some(PostStatus::Scheduled));
+    let trashed: Vec<PostStatus> = Post::query().filter(Post::only_trashed()).pluck(Post::status).await?;
+    assert_eq!(trashed, [PostStatus::Scheduled]);
     Ok(())
 }
 
