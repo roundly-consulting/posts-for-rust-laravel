@@ -354,3 +354,51 @@ async fn tags_are_found_or_created_by_their_current_locale_name(app: Application
     assert_eq!(rust.live_posts().await?.len(), 1);
     Ok(())
 }
+
+/// Trashes post 2 while post 1 is being published by the due run (after the run listed both).
+fn trashing_the_next_due_post() -> Application {
+    common::configure()
+        .with_events(|events, _config| {
+            events.listen(async |e: laravel::event::Event<PostPublished>| {
+                if e.post_id.to_string() == "1" {
+                    laravel::db::table("posts")
+                        .filter(laravel::db::col("id").eq(2))
+                        .update(laravel::db::values! { deleted_at: laravel::now().timestamp() })
+                        .await?;
+                }
+                Ok(())
+            });
+        })
+        .create()
+}
+
+#[laravel::test(app = trashing_the_next_due_post)]
+async fn the_due_run_skips_a_post_trashed_after_it_listed_it(app: Application) -> laravel::Result<()> {
+    app.travel_to(at("2026-09-28T12:00:00Z"));
+    let api = posts().await?;
+    for title in ["First", "Second"] {
+        api.draft()
+            .title("en", title)
+            .schedule(at("2026-09-28T11:00:00Z"))
+            .await?;
+    }
+    assert_eq!(api.publish_due().await?, 1);
+    let second = Post::query().filter(Post::id.eq(2)).first().await?;
+    assert_eq!(second.map(|post| post.status), Some(PostStatus::Scheduled));
+    Ok(())
+}
+
+/// A queue that can't take the warm-up job: the `database` queue without its jobs table.
+fn create_with_a_broken_queue() -> Application {
+    common::create_with(&[("QUEUE_CONNECTION", "database")])
+}
+
+#[laravel::test(app = create_with_a_broken_queue)]
+async fn a_failed_warm_up_push_never_fails_a_publish(app: Application) -> laravel::Result<()> {
+    let _ = &app;
+    let api = posts().await?;
+    let post = api.draft().title("en", "Live").save().await?;
+    let published = post.publish(None).await?;
+    assert_eq!(published.status, PostStatus::Published);
+    Ok(())
+}

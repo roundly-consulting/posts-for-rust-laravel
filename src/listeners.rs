@@ -55,8 +55,12 @@ async fn unpublish(subject: Option<ModelRef>, action: OnResolved) -> laravel::Re
     Ok(())
 }
 
-/// Queues the media warm-up of a published post; the job carries the key only.
+/// Queues the media warm-up of a published post; the job carries the key only. The post is live
+/// by now, so a failed push is reported, never returned: a caller would retry a publish that
+/// already happened (and a create would insert the post twice).
 pub(crate) async fn post_published(event: Event<PostPublished>) -> laravel::Result<()> {
-    WarmPostMediaVariants { post_id: event.post_id }.dispatch().await?;
+    if let Err(error) = (WarmPostMediaVariants { post_id: event.post_id }).dispatch().await {
+        laravel::report(error);
+    }
     Ok(())
 }
