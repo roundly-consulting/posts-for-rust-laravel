@@ -24,11 +24,11 @@ pub struct Authors {
 
 fn load<M: Model + Serialize>(id: String) -> Loaded {
     Box::pin(async move {
-        // A key that reads as a number is tried as one first (`"05"` stays text for string keys).
-        let key = match id.parse::<i64>() {
-            Ok(number) if number.to_string() == id => serde_json::from_value::<M::Key>(serde_json::json!(number))
+        // A canonical integer is tried as one first (`"05"` stays text for string keys).
+        let key = match package_toolkit_for_rust_laravel::reference::parse_int_key(&id) {
+            Some(number) => serde_json::from_value::<M::Key>(serde_json::json!(number))
                 .or_else(|_| serde_json::from_value::<M::Key>(serde_json::json!(id))),
-            _ => serde_json::from_value::<M::Key>(serde_json::json!(id)),
+            None => serde_json::from_value::<M::Key>(serde_json::json!(id)),
         };
         let Ok(key) = key else {
             return Ok(None);

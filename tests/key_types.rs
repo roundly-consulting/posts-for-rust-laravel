@@ -56,12 +56,12 @@ fn create() -> Application {
         .create()
 }
 
-/// An author key of this build's type: `"05"` (normalised to 5) on bigint.
+/// An author key of this build's type: a canonical integer string on bigint (`"05"` is refused).
 fn author_key() -> &'static str {
     match author_key_type() {
         "uuid" => "0192f5d2-8c3a-7b1e-9f4d-2a6b8c0d1e2f",
         "ulid" => "01ARZ3NDEKTSV4RRFFQ69G5FAV",
-        _ => "05",
+        _ => "5",
     }
 }
 
@@ -86,17 +86,19 @@ async fn the_flow_runs_on_this_builds_keys(app: Application) -> laravel::Result<
         )
         .await?;
     let stored = post.author().ok_or_else(|| laravel::Error::msg("no author"))?;
-    let expected = if author_key_type() == "bigint" {
-        "5"
-    } else {
-        author_key()
-    };
-    assert_eq!(stored.id.to_string(), expected);
+    assert_eq!(stored.id.to_string(), author_key());
     assert_eq!(api.by(&author)?.count().await?, 1);
     assert!(matches!(
         api.by(&ModelRef::new("author", "not a key")),
         Err(PostsError::UnsupportedKey(_))
     ));
+    if author_key_type() == "bigint" {
+        // "05" would alias author 5: refused, not normalised.
+        assert!(matches!(
+            api.by(&ModelRef::new("author", "05")),
+            Err(PostsError::UnsupportedKey(_))
+        ));
+    }
 
     let parent = Category::factory().create().await?;
     let child = Category::factory().child_of(&parent).create().await?;

@@ -26,6 +26,7 @@ laravel::db::migrations!(fn migrations = "database/migrations");
 ///
 /// ```no_run
 /// # use posts_for_rust_laravel::{Post, PostsServiceProvider};
+/// # use approvals_for_rust_laravel::ApprovalsServiceProvider;
 /// # use likes_for_rust_laravel::LikesServiceProvider;
 /// # use media_library_for_rust_laravel::MediaLibraryServiceProvider;
 /// # use reports_for_rust_laravel::ReportsServiceProvider;
@@ -36,6 +37,7 @@ laravel::db::migrations!(fn migrations = "database/migrations");
 ///     providers.add(SluggableServiceProvider::default());
 ///     providers.add(MediaLibraryServiceProvider::default().model::<Post>());
 ///     providers.add(LikesServiceProvider);
+///     providers.add(ApprovalsServiceProvider::new()); // reports moderate through approvals
 ///     providers.add(ReportsServiceProvider::new().reportable::<Post>());
 ///     providers.add(PostsServiceProvider::new().author::<User>());
 /// })

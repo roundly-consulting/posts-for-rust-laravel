@@ -36,8 +36,10 @@ cargo add media-library-for-rust-laravel
 cargo add likes-for-rust-laravel
 cargo add reports-for-rust-laravel
 cargo add approvals-for-rust-laravel          # reports moderate through approvals
-cargo add package-toolkit-for-rust-laravel    # ModelRef, which names an author
+cargo add package-toolkit-for-rust-laravel    # locale::set, to read another language
 ```
+
+`ModelRef`, `RefKey`, `async_trait` and the enums' `Helpers` are re-exported at the crate root.
 
 The crate's `sqlite`, `postgres` and `mysql` features are for its standalone builds, tests and
 docs.rs only: your app's own `laravel-rust` driver feature (`database-postgres`, `database-mysql`

@@ -56,22 +56,14 @@ pub const fn author_key_type() -> &'static str {
     }
 }
 
-/// Whether `key` is an unsigned decimal of at most 19 digits that fits a signed 64-bit integer:
-/// `"05"` fits, `"-1"`, `"1.0"` and `"9223372036854775808"` don't.
-fn is_bigint(key: &str) -> bool {
-    if key.is_empty() || key.len() > 19 || !key.bytes().all(|byte| byte.is_ascii_digit()) {
-        return false;
-    }
-    key.len() < 19 || key <= "9223372036854775807"
-}
-
-/// `key` as a key of `T`: an integer key as text, leading zeros dropped (`"05"` → 5).
+/// `key` as a key of `T`. On a bigint build only the canonical integer spelling counts
+/// ([`RefKey::as_int`]): `"5"` and `5`, never `"05"`, `"+5"`, `" 5"` or `"-5"`, so one row never
+/// answers to many keys.
 fn parse<T: std::str::FromStr>(key: &RefKey, bigint: bool) -> Option<T> {
-    let text = key.to_string();
-    if bigint && !is_bigint(&text) {
-        return None;
+    if bigint {
+        return key.as_int().filter(|id| *id >= 0)?.to_string().parse().ok();
     }
-    text.parse().ok()
+    key.to_string().parse().ok()
 }
 
 /// The author's stored key, or [`PostsError::UnsupportedKey`] when it doesn't fit this build's
@@ -85,7 +77,7 @@ pub fn author_id(author: &ModelRef) -> Result<AuthorId, PostsError> {
 }
 
 /// A post, category or tag key from its text (a route segment, a reference), when it fits this
-/// build's key type: leading zeros dropped on integers.
+/// build's key type: a canonical integer on bigint builds (`"007"` is refused).
 pub fn post_id(key: &str) -> Option<PostId> {
     parse(&RefKey::String(key.to_owned()), primary_key_type() == "bigint")
 }
@@ -101,30 +93,28 @@ pub fn text(id: &PostId) -> String {
 mod tests {
     use super::*;
 
-    #[test]
-    fn bigint_shapes() {
-        assert!(is_bigint("05"));
-        assert!(is_bigint("9223372036854775807"));
-        assert!(!is_bigint("9223372036854775808"));
-        assert!(!is_bigint("-1"));
-        assert!(!is_bigint(""));
-        assert!(!is_bigint("1.0"));
-    }
-
     #[cfg(not(any(feature = "ulid-keys", feature = "uuid-keys")))]
     #[test]
-    fn author_keys_are_normalised() {
-        assert_eq!(author_id(&ModelRef::new("user", "05")).ok(), Some(5));
+    fn author_keys_are_canonical() {
+        assert_eq!(author_id(&ModelRef::new("user", "5")).ok(), Some(5));
         assert_eq!(author_id(&ModelRef::new("user", 7)).ok(), Some(7));
+        // A non-canonical spelling would let one author answer to many keys: refused.
+        for alias in ["05", "+5", " 5", "5 ", "-5"] {
+            assert!(author_id(&ModelRef::new("user", alias)).is_err(), "{alias}");
+        }
+        assert!(author_id(&ModelRef::new("user", -5)).is_err());
         assert!(author_id(&ModelRef::new("user", "abc")).is_err());
         assert_eq!(author_key_type(), "bigint");
     }
 
     #[cfg(not(any(feature = "ulid-ids", feature = "uuid-ids")))]
     #[test]
-    fn post_keys_are_normalised() {
-        assert_eq!(post_id("007"), Some(7));
-        assert_eq!(post_id("x"), None);
+    fn post_keys_are_canonical() {
+        assert_eq!(post_id("7"), Some(7));
+        assert_eq!(post_id("0"), Some(0));
+        for alias in ["007", "+7", " 7", "7 ", "-7", "x", ""] {
+            assert_eq!(post_id(alias), None, "{alias}");
+        }
         assert_eq!(text(&3), "3");
         assert_eq!(primary_key_type(), "bigint");
     }

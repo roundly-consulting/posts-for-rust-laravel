@@ -155,8 +155,8 @@ pub struct PostsConfig {
     #[env("POSTS_MEDIA_INLINE_ENABLED", default = true)]
     pub media_inline_enabled: bool,
 
-    /// The variant a token renders by default (`POSTS_MEDIA_INLINE_DEFAULT_VARIANT`); blank: the
-    /// original.
+    /// The variant a token renders by default (`POSTS_MEDIA_INLINE_DEFAULT_VARIANT`); blank: a
+    /// responsive `<img>` with a `srcset` over the media's variants.
     #[env("POSTS_MEDIA_INLINE_DEFAULT_VARIANT", default = "")]
     pub media_inline_default_variant: String,
 

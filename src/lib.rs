@@ -73,6 +73,12 @@ pub use tokens::extract_uuids;
 pub use traits::HasPosts;
 pub use translations::{LocaleValues, Translatable, Translations, locale_map};
 
+// Hosts name authors (`ModelRef`), implement or wrap the contract (`async_trait`) and read the
+// status labels (`Helpers`) without adding the toolkit or the enums crate themselves.
+pub use enums_for_rust_laravel::Helpers;
+pub use package_toolkit_for_rust_laravel::async_trait;
+pub use package_toolkit_for_rust_laravel::reference::{ModelRef, RefKey};
+
 /// The view namespace: `posts::meta`, `posts::json-ld`.
 pub const NAMESPACE: &str = "posts";
 
@@ -82,10 +88,5 @@ pub const NAMESPACE: &str = "posts";
 ///
 /// Outside an application (it never panics there), or before the provider registered it.
 pub async fn posts() -> laravel::Result<Inject<dyn PostsApi>> {
-    if laravel::context::Context::current().is_none() {
-        return Err(laravel::Error::msg(
-            "posts() runs inside an application: no application is running on this task",
-        ));
-    }
-    laravel::resolve::<dyn PostsApi>().await
+    package_toolkit_for_rust_laravel::app::resolve::<dyn PostsApi>().await
 }

@@ -49,7 +49,16 @@ async fn posts_need_registering_with_the_media_library() {
 
 #[tokio::test]
 async fn posts_outside_an_application_is_an_error() {
-    assert!(posts_for_rust_laravel::posts().await.is_err());
+    let error = posts_for_rust_laravel::posts()
+        .await
+        .err()
+        .map(|error| error.to_string());
+    assert!(
+        error
+            .as_deref()
+            .is_some_and(|error| error.contains("needs a running Laravel Rust application")),
+        "{error:?}"
+    );
 }
 
 #[test]
