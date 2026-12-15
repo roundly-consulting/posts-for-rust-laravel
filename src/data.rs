@@ -208,39 +208,77 @@ impl SeoData {
 }
 
 /// The post's stored `seo` column: the non-translatable SEO fields, every key written (`null`
-/// when unset), in the PHP twin's order. A value that isn't a string reads as unset.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, laravel::db::Json)]
+/// when unset), in the PHP twin's order. A value that isn't a string reads as unset, and a column
+/// that isn't a JSON object (`"x"`, `5`, `[]`) reads as an empty bag, as PHP reads it.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, laravel::db::Json)]
 pub struct SeoBag {
     /// The canonical URL.
-    #[serde(default, deserialize_with = "text")]
     pub canonical: Option<String>,
     /// `og:title`.
-    #[serde(default, deserialize_with = "text")]
     pub og_title: Option<String>,
     /// `og:description`.
-    #[serde(default, deserialize_with = "text")]
     pub og_description: Option<String>,
     /// `og:image`.
-    #[serde(default, deserialize_with = "text")]
     pub og_image: Option<String>,
     /// `og:type`.
-    #[serde(default, deserialize_with = "text")]
     pub og_type: Option<String>,
     /// `twitter:card`.
-    #[serde(default, deserialize_with = "text")]
     pub twitter_card: Option<String>,
     /// `twitter:site`.
-    #[serde(default, deserialize_with = "text")]
     pub twitter_site: Option<String>,
     /// `twitter:creator`.
-    #[serde(default, deserialize_with = "text")]
     pub twitter_creator: Option<String>,
     /// The robots directive.
-    #[serde(default, deserialize_with = "text")]
     pub robots: Option<String>,
     /// `og:site_name`.
-    #[serde(default, deserialize_with = "text")]
     pub og_site_name: Option<String>,
+}
+
+/// The bag's fields, read from a JSON object.
+#[derive(Deserialize)]
+struct StoredSeoBag {
+    #[serde(default, deserialize_with = "text")]
+    canonical: Option<String>,
+    #[serde(default, deserialize_with = "text")]
+    og_title: Option<String>,
+    #[serde(default, deserialize_with = "text")]
+    og_description: Option<String>,
+    #[serde(default, deserialize_with = "text")]
+    og_image: Option<String>,
+    #[serde(default, deserialize_with = "text")]
+    og_type: Option<String>,
+    #[serde(default, deserialize_with = "text")]
+    twitter_card: Option<String>,
+    #[serde(default, deserialize_with = "text")]
+    twitter_site: Option<String>,
+    #[serde(default, deserialize_with = "text")]
+    twitter_creator: Option<String>,
+    #[serde(default, deserialize_with = "text")]
+    robots: Option<String>,
+    #[serde(default, deserialize_with = "text")]
+    og_site_name: Option<String>,
+}
+
+impl<'de> Deserialize<'de> for SeoBag {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = serde_json::Value::deserialize(deserializer)?;
+        if !value.is_object() {
+            return Ok(Self::default());
+        }
+        let stored = StoredSeoBag::deserialize(value).map_err(serde::de::Error::custom)?;
+        Ok(Self {
+            canonical: stored.canonical,
+            og_title: stored.og_title,
+            og_description: stored.og_description,
+            og_image: stored.og_image,
+            og_type: stored.og_type,
+            twitter_card: stored.twitter_card,
+            twitter_site: stored.twitter_site,
+            twitter_creator: stored.twitter_creator,
+            robots: stored.robots,
+            og_site_name: stored.og_site_name,
+        })
+    }
 }
 
 /// A string, or `None` for any other JSON value (the PHP `stringOrNull`).

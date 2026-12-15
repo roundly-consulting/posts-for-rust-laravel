@@ -19,3 +19,19 @@ async fn a_fakes_draft_builder_records_on_that_fake(app: Application) -> laravel
     fake.assert_tagged(&post, Some(&["php"]));
     Ok(())
 }
+
+#[laravel::test(app = common::create)]
+async fn a_scalar_seo_value_reads_as_an_empty_bag(app: Application) -> laravel::Result<()> {
+    let _ = &app;
+    let post = Post::factory().create().await?;
+    for scalar in ["\"x\"", "5", "[]", "null"] {
+        laravel::db::table("posts")
+            .filter(laravel::db::col("id").eq(post.id))
+            .update(laravel::db::values! { seo: laravel::db::Json(serde_json::from_str::<serde_json::Value>(scalar)?) })
+            .await?;
+        let posts = Post::query().get().await?;
+        assert_eq!(posts.len(), 1, "{scalar}");
+        assert_eq!(posts[0].seo.clone().unwrap_or_default(), Default::default(), "{scalar}");
+    }
+    Ok(())
+}
