@@ -5,23 +5,31 @@
 mod common;
 
 use approvals_for_rust_laravel::ApprovalsServiceProvider;
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 use laravel::time::ToSpan;
 use likes_for_rust_laravel::LikesServiceProvider;
 use media_library_for_rust_laravel::MediaLibraryServiceProvider;
-use posts_for_rust_laravel::{Post, PostsServiceProvider, Translatable, locale_map, posts};
+use posts_for_rust_laravel::{
+    Category, Post, PostStatus, PostsConfig, PostsServiceProvider, Tag, Translatable, locale_map, posts,
+};
+use reports_for_rust_laravel::{Decision, report, reports};
 use reports_for_rust_laravel::ReportsServiceProvider;
 use sluggable_for_rust_laravel::{SluggableManager, SluggableServiceProvider};
 
 /// A database of its own the tasks share (no per-test transaction).
 fn create_shared() -> Application {
+    shared("posts_race")
+}
+
+/// The shared database `name`, one per test so the tests can run in parallel.
+fn shared(name: &str) -> Application {
     let mut envs = common::environment(&[]);
     if let Some((_, url)) = envs.iter_mut().find(|(key, _)| key == "DATABASE_URL")
         && let Some(slash) = url.rfind('/')
         && !common::on_sqlite()
     {
-        *url = format!("{}/posts_race", &url[..slash]);
+        *url = format!("{}/{name}", &url[..slash]);
     }
     testing_for_rust_laravel::app::configure(common::DIR, MediaLibraryServiceProvider::default().model::<Post>())
         .with_providers(|providers| {
@@ -69,5 +77,48 @@ async fn a_post_that_loses_a_slug_race_takes_the_next_slug(app: Application) -> 
     rival.await??;
     assert_eq!(post.translation("slug", "en", false), "race-2");
     assert_eq!(Post::query().count().await?, 2);
+    Ok(())
+}
+
+/// The rival holds `post`'s row under a lock in an open transaction while `work` runs.
+async fn while_held<T>(
+    rival: impl Future<Output = laravel::Result<()>> + Send + 'static,
+    work: impl Future<Output = T>,
+) -> laravel::Result<T> {
+    let rival = laravel::task::spawn(async move {
+        laravel::db::transaction(async move |_tx| {
+            rival.await?;
+            laravel::task::sleep(600.milliseconds()).await;
+            Ok(())
+        })
+        .await
+    });
+    laravel::task::sleep(150.milliseconds()).await;
+    let done = work.await;
+    rival.await??;
+    Ok(done)
+}
+
+fn shared_tags() -> Application {
+    shared("posts_race_tags")
+}
+
+#[laravel::test(app = shared_tags)]
+async fn concurrent_syncs_of_a_new_name_share_one_tag(app: Application) -> laravel::Result<()> {
+    if common::on_sqlite() {
+        return Ok(());
+    }
+    app.command("migrate:fresh --force").await.assert_successful();
+    let first = Post::factory().create().await?;
+    let second = Post::factory().create().await?;
+    while_held(
+        async move {
+            posts().await?.sync_tags(&first, vec!["fresh".into()]).await?;
+            Ok(())
+        },
+        async { posts().await?.sync_tags(&second, vec!["fresh".into()]).await },
+    )
+    .await??;
+    assert_eq!(Tag::query().count().await?, 1, "one tag, not fresh + fresh-2");
     Ok(())
 }

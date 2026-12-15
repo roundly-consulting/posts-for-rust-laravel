@@ -21,6 +21,7 @@ All notable changes to `posts-for-rust-laravel` are documented in this file. The
 - `POSTS_SLUG_HISTORY=true` is refused at boot on uuid/ulid post builds.
 - A fake's `draft()` builder runs its terminals on that fake (`PendingPost::via`), instead of the container's API, which wrote real rows.
 - A `posts.seo` value that isn't a JSON object (`"x"`, `5`, `[]`) reads as an empty bag instead of failing every query.
+- `sync_tags` on an unsaved post stores the post first instead of writing pivot rows for key 0; two concurrent syncs of the same new name share one tag.
 
 ### Added
 

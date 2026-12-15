@@ -35,3 +35,23 @@ async fn a_scalar_seo_value_reads_as_an_empty_bag(app: Application) -> laravel::
     }
     Ok(())
 }
+
+#[laravel::test(app = common::create)]
+async fn tags_synced_on_an_unsaved_post_store_the_post_first(app: Application) -> laravel::Result<()> {
+    let _ = &app;
+    let unsaved = PostsFake::default()
+        .create(CreatePost::new([CreatePostTranslation::new("en").title("Later")]))
+        .await?;
+    assert!(!unsaved.exists());
+    let post = posts().await?.sync_tags(&unsaved, vec!["rust".into()]).await?;
+    assert!(post.exists(), "the post is stored by its first write");
+    let tags: Vec<Tag> = post.tags().get().await?;
+    assert_eq!(tags.len(), 1);
+    assert_eq!(laravel::db::table("post_tag").count().await?, 1);
+    let stray = laravel::db::table("post_tag")
+        .filter(laravel::db::col("post_id").ne(post.id))
+        .count()
+        .await?;
+    assert_eq!(stray, 0, "no pivot row points at a key the post doesn't have");
+    Ok(())
+}
