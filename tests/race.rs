@@ -176,6 +176,36 @@ async fn a_publish_that_loses_a_slug_race_takes_the_next_slug(app: Application) 
     Ok(())
 }
 
+fn shared_categories() -> Application {
+    shared("posts_race_categories")
+}
+
+#[laravel::test(app = shared_categories)]
+async fn concurrent_parent_moves_never_close_a_loop(app: Application) -> laravel::Result<()> {
+    if common::on_sqlite() {
+        return Ok(());
+    }
+    app.command("migrate:fresh --force").await.assert_successful();
+    let a = Category::factory().create().await?;
+    let b = Category::factory().create().await?;
+    let (rival_a, b_id) = (a.clone(), b.id);
+    let moved = while_held(
+        async move {
+            let mut a = rival_a;
+            update!(a { parent_id: Some(b_id) }).await?;
+            Ok(())
+        },
+        async {
+            let mut b = b.clone();
+            update!(b { parent_id: Some(a.id) }).await
+        },
+    )
+    .await?;
+    let error = moved.expect_err("the second move would close a loop");
+    assert!(error.to_string().to_lowercase().contains("cycle") || error.to_string().contains("parent"), "{error}");
+    Ok(())
+}
+
 fn shared_tags() -> Application {
     shared("posts_race_tags")
 }

@@ -76,8 +76,12 @@ async fn guard_against_cycle(own: Option<&PostId>, parent: &PostId) -> Result<()
         if own == Some(&key) || !seen.insert(keys::text(&key)) {
             return Err(would_cycle());
         }
+        // A locking read: a concurrent move of a category on the walk is waited for and seen, so
+        // "A under B" and "B under A" can't both pass. The locks hold until the write commits when
+        // it runs in a transaction (wrap concurrent moves in one; PostgreSQL and MySQL).
         current = Category::query()
             .filter(Category::id.eq(key))
+            .lock_for_update()
             .pluck(Category::parent_id)
             .await?
             .into_iter()
