@@ -12,7 +12,7 @@ use crate::models::Post;
 /// The decision is made against the STORED status, read under a row lock in the same transaction
 /// as the write, so a stale copy can neither publish a post a moderator archived meanwhile nor
 /// publish one twice. Moving a post to the status it already has is a no-op, except Scheduled,
-/// where it moves the date.
+/// where it moves the date. A stored post whose row is gone (hard-deleted) doesn't move.
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct TransitionPost;
 
@@ -48,10 +48,12 @@ impl TransitionPost {
                     .lock_for_update()
                     .first()
                     .await?;
-                if let Some(stored) = stored {
-                    post.status = stored.status;
-                    post.published_at = stored.published_at;
-                }
+                let Some(stored) = stored else {
+                    // Deleted meanwhile: nothing to move (the PHP `StoredPostState::lock` false).
+                    return Ok(Transitioned { post, moved: false });
+                };
+                post.status = stored.status;
+                post.published_at = stored.published_at;
             }
             if post.status == PostStatus::Archived && !matches!(status, PostStatus::Draft | PostStatus::Archived) {
                 return Err(PostsError::InvalidTransition {
@@ -69,9 +71,17 @@ impl TransitionPost {
                 let post = super::persist(&post).await?;
                 return Ok(Transitioned { post, moved: true });
             }
-            update!(post {
-                status: status,
-                published_at: date,
+            // Sluggable's updating hook fills missing slugs on any save, so the write can race.
+            let post = super::slugged::<Post, _, _, _>(|| {
+                let mut post = post.clone();
+                async move {
+                    update!(post {
+                        status: status,
+                        published_at: date,
+                    })
+                    .await?;
+                    Ok(post)
+                }
             })
             .await?;
             Ok(Transitioned { post, moved: true })

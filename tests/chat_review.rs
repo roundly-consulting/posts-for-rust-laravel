@@ -55,3 +55,22 @@ async fn tags_synced_on_an_unsaved_post_store_the_post_first(app: Application) -
     assert_eq!(stray, 0, "no pivot row points at a key the post doesn't have");
     Ok(())
 }
+
+#[laravel::test(app = common::create)]
+async fn a_hard_deleted_post_is_not_published(app: Application) -> laravel::Result<()> {
+    let _ = &app;
+    let post = Post::factory().draft().create().await?;
+    laravel::db::table("posts")
+        .filter(laravel::db::col("id").eq(post.id))
+        .delete()
+        .await?;
+    let events = event::fake();
+    let result = posts().await?.publish(&post, None).await?;
+    assert_eq!(result.status, PostStatus::Draft, "nothing moved");
+    posts().await?.schedule(&post, laravel::now().timestamp()).await?;
+    posts().await?.archive(&post).await?;
+    events.assert_not_dispatched::<PostPublished>();
+    events.assert_not_dispatched::<PostScheduled>();
+    events.assert_not_dispatched::<PostArchived>();
+    Ok(())
+}

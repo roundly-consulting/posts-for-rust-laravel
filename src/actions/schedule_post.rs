@@ -28,7 +28,10 @@ impl SchedulePost {
         let moved = TransitionPost
             .execute(post, PostStatus::Scheduled, Some(at), false)
             .await?;
-        PostScheduled { post_id: moved.post.id }.dispatch().await?;
+        // Scheduling always moves the date, so it fires unless the row is gone.
+        if moved.moved {
+            PostScheduled { post_id: moved.post.id }.dispatch().await?;
+        }
         Ok(moved.post)
     }
 }

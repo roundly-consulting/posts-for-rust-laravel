@@ -99,6 +99,54 @@ async fn while_held<T>(
     Ok(done)
 }
 
+fn shared_publish() -> Application {
+    shared("posts_race_publish")
+}
+
+#[laravel::test(app = shared_publish)]
+async fn a_publish_that_loses_a_slug_race_takes_the_next_slug(app: Application) -> laravel::Result<()> {
+    if common::on_sqlite() {
+        return Ok(());
+    }
+    app.command("migrate:fresh --force").await.assert_successful();
+    let bare = SluggableManager
+        .without_generation(async {
+            create!(Post {
+                title: Some(locale_map([("en", "Gap")])),
+                slug: None,
+                perex: None,
+                content: None,
+                meta_title: None,
+                meta_description: None,
+            })
+            .await
+        })
+        .await?;
+    let published = while_held(
+        async {
+            SluggableManager
+                .without_generation(async {
+                    create!(Post {
+                        title: Some(locale_map([("en", "Other")])),
+                        slug: Some(locale_map([("en", "gap")])),
+                        perex: None,
+                        content: None,
+                        meta_title: None,
+                        meta_description: None,
+                    })
+                    .await
+                })
+                .await?;
+            Ok(())
+        },
+        async { posts().await?.publish(&bare, None).await },
+    )
+    .await??;
+    let stored = Post::query().filter(Post::id.eq(published.id)).first().await?;
+    assert_eq!(stored.map(|post| post.translation("slug", "en", false)), Some("gap-2".to_owned()));
+    Ok(())
+}
+
 fn shared_tags() -> Application {
     shared("posts_race_tags")
 }
