@@ -13,8 +13,8 @@ use media_library_for_rust_laravel::MediaLibraryServiceProvider;
 use posts_for_rust_laravel::{
     Category, Post, PostStatus, PostsConfig, PostsServiceProvider, Tag, Translatable, locale_map, posts,
 };
-use reports_for_rust_laravel::{Decision, report, reports};
 use reports_for_rust_laravel::ReportsServiceProvider;
+use reports_for_rust_laravel::{Decision, report, reports};
 use sluggable_for_rust_laravel::{SluggableManager, SluggableServiceProvider};
 
 /// A database of its own the tasks share (no per-test transaction).
@@ -111,7 +111,11 @@ async fn moderation_never_revives_a_post_archived_meanwhile(app: Application) ->
     app.command("migrate:fresh --force").await.assert_successful();
     let post = Post::factory().published().create().await?;
     let reader = common::reader("Ada").await?;
-    let report = report(post.model_ref()).by(common::r(&reader)).reason("spam").create().await?;
+    let report = report(post.model_ref())
+        .by(common::r(&reader))
+        .reason("spam")
+        .create()
+        .await?;
     let mut settings = PostsConfig::current();
     settings.moderation_on_resolved = "draft".to_owned();
     let held = post.clone();
@@ -172,7 +176,10 @@ async fn a_publish_that_loses_a_slug_race_takes_the_next_slug(app: Application) 
     )
     .await??;
     let stored = Post::query().filter(Post::id.eq(published.id)).first().await?;
-    assert_eq!(stored.map(|post| post.translation("slug", "en", false)), Some("gap-2".to_owned()));
+    assert_eq!(
+        stored.map(|post| post.translation("slug", "en", false)),
+        Some("gap-2".to_owned())
+    );
     Ok(())
 }
 
@@ -202,7 +209,10 @@ async fn concurrent_parent_moves_never_close_a_loop(app: Application) -> laravel
     )
     .await?;
     let error = moved.expect_err("the second move would close a loop");
-    assert!(error.to_string().to_lowercase().contains("cycle") || error.to_string().contains("parent"), "{error}");
+    assert!(
+        error.to_string().to_lowercase().contains("cycle") || error.to_string().contains("parent"),
+        "{error}"
+    );
     Ok(())
 }
 
