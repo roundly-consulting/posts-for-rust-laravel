@@ -1,5 +1,9 @@
+use std::sync::Arc;
+
 use laravel::time::Timestamp;
 use package_toolkit_for_rust_laravel::reference::ModelRef;
+
+use crate::contract::PostsApi;
 
 use crate::data::{CreatePost, CreatePostTranslation, SeoData, TagInput};
 use crate::error::PostsError;
@@ -9,21 +13,61 @@ use crate::models::Post;
 /// collect per-locale fields, the author, tags and SEO, then finish with [`save`](Self::save)
 /// (a draft), [`publish`](Self::publish) or [`schedule`](Self::schedule).
 ///
-/// Every terminal goes through the API (create, then sync the tags, then publish or schedule), so
-/// a fake records each step and nothing is written.
-#[derive(Debug, Clone, Default, PartialEq)]
+/// Every terminal goes through the API it came from (create, then sync the tags, then publish or
+/// schedule; [`posts()`](crate::posts) for a builder made with [`new`](Self::new)), so a fake
+/// records each step and nothing is written.
+#[derive(Clone, Default)]
 pub struct PendingPost {
+    api: Option<Arc<dyn PostsApi>>,
     translations: Vec<CreatePostTranslation>,
     author: Option<ModelRef>,
     tags: Vec<TagInput>,
     seo: Option<SeoData>,
 }
 
+impl std::fmt::Debug for PendingPost {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PendingPost")
+            .field("translations", &self.translations)
+            .field("author", &self.author)
+            .field("tags", &self.tags)
+            .field("seo", &self.seo)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Two builders are equal when they would write the same post, whichever API runs them.
+impl PartialEq for PendingPost {
+    fn eq(&self, other: &Self) -> bool {
+        self.translations == other.translations
+            && self.author == other.author
+            && self.tags == other.tags
+            && self.seo == other.seo
+    }
+}
+
 impl PendingPost {
-    /// An empty post.
+    /// An empty post, written through [`posts()`](crate::posts).
     #[must_use]
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// An empty post, written through `api` (the PHP `new PendingPost($manager)`): what an
+    /// implementation's [`PostsApi::draft`] returns so the builder runs against it.
+    #[must_use]
+    pub fn via(api: Arc<dyn PostsApi>) -> Self {
+        Self {
+            api: Some(api),
+            ..Self::default()
+        }
+    }
+
+    async fn api(&self) -> Result<Arc<dyn PostsApi>, PostsError> {
+        match &self.api {
+            Some(api) => Ok(Arc::clone(api)),
+            None => Ok(Arc::from(crate::posts().await?)),
+        }
     }
 
     fn locale(&mut self, locale: &str) -> &mut CreatePostTranslation {
@@ -117,7 +161,7 @@ impl PendingPost {
     /// See [`PostsApi::create`](crate::PostsApi::create) and
     /// [`PostsApi::sync_tags`](crate::PostsApi::sync_tags).
     pub async fn save(self) -> Result<Post, PostsError> {
-        let api = crate::posts().await?;
+        let api = self.api().await?;
         let post = api.create(self.data()).await?;
         if self.tags.is_empty() {
             return Ok(post);
@@ -131,8 +175,9 @@ impl PendingPost {
     ///
     /// See [`save`](Self::save) and [`PostsApi::publish`](crate::PostsApi::publish).
     pub async fn publish(self, at: Option<Timestamp>) -> Result<Post, PostsError> {
+        let api = self.api().await?;
         let post = Box::pin(self.save()).await?;
-        crate::posts().await?.publish(&post, at).await
+        api.publish(&post, at).await
     }
 
     /// Saves the post and schedules it to go live at `at`.
@@ -141,7 +186,8 @@ impl PendingPost {
     ///
     /// See [`save`](Self::save) and [`PostsApi::schedule`](crate::PostsApi::schedule).
     pub async fn schedule(self, at: Timestamp) -> Result<Post, PostsError> {
+        let api = self.api().await?;
         let post = Box::pin(self.save()).await?;
-        crate::posts().await?.schedule(&post, at).await
+        api.schedule(&post, at).await
     }
 }

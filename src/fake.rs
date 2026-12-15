@@ -1,8 +1,9 @@
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use laravel::time::Timestamp;
 use package_toolkit_for_rust_laravel::async_trait;
 
+use crate::builder::PendingPost;
 use crate::contract::PostsApi;
 use crate::data::{CreatePost, SeoData, TagInput};
 use crate::error::PostsError;
@@ -84,9 +85,11 @@ struct Recorded {
 /// // … run the code under test …
 /// fake.assert_published(&post, None);
 /// ```
-#[derive(Debug, Default)]
+///
+/// A clone shares the recordings, so `fake.draft()` records on `fake`.
+#[derive(Debug, Default, Clone)]
 pub struct PostsFake {
-    recorded: Mutex<Recorded>,
+    recorded: Arc<Mutex<Recorded>>,
 }
 
 impl PostsFake {
@@ -360,6 +363,10 @@ fn describe(at: Option<Timestamp>) -> String {
 
 #[async_trait]
 impl PostsApi for PostsFake {
+    fn draft(&self) -> PendingPost {
+        PendingPost::via(Arc::new(self.clone()))
+    }
+
     async fn create(&self, data: CreatePost) -> Result<Post, PostsError> {
         self.record(|recorded| recorded.created.push(data.clone()));
         crate::actions::hydrate(&data)

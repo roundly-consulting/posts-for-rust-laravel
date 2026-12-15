@@ -19,6 +19,7 @@ All notable changes to `posts-for-rust-laravel` are documented in this file. The
   break a query.
 - `Category::children()` orders by position, then key.
 - `POSTS_SLUG_HISTORY=true` is refused at boot on uuid/ulid post builds.
+- A fake's `draft()` builder runs its terminals on that fake (`PendingPost::via`), instead of the container's API, which wrote real rows.
 
 ### Added
 
