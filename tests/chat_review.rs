@@ -4,7 +4,7 @@ mod common;
 
 use laravel::event;
 use laravel::testing::prelude::*;
-use posts_for_rust_laravel::data::{CreatePost, CreatePostTranslation};
+use posts_for_rust_laravel::data::{CreatePost, CreatePostTranslation, SeoBag};
 use posts_for_rust_laravel::events::{PostArchived, PostPublished, PostScheduled};
 use posts_for_rust_laravel::{Post, PostStatus, PostsApi, PostsFake, Tag, posts};
 
@@ -31,7 +31,7 @@ async fn a_scalar_seo_value_reads_as_an_empty_bag(app: Application) -> laravel::
             .await?;
         let posts = Post::query().get().await?;
         assert_eq!(posts.len(), 1, "{scalar}");
-        assert_eq!(posts[0].seo.clone().unwrap_or_default(), Default::default(), "{scalar}");
+        assert_eq!(posts[0].seo.clone().unwrap_or_default(), SeoBag::default(), "{scalar}");
     }
     Ok(())
 }

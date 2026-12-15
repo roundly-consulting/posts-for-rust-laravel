@@ -72,7 +72,8 @@ impl TransitionPost {
                 return Ok(Transitioned { post, moved: true });
             }
             // Sluggable's updating hook fills missing slugs on any save, so the write can race.
-            let post = super::slugged::<Post, _, _, _>(|| {
+            // Boxed: the retry's future is large, and every lifecycle action awaits this one.
+            let post = Box::pin(super::slugged::<Post, _, _, _>(|| {
                 let mut post = post.clone();
                 async move {
                     update!(post {
@@ -82,7 +83,7 @@ impl TransitionPost {
                     .await?;
                     Ok(post)
                 }
-            })
+            }))
             .await?;
             Ok(Transitioned { post, moved: true })
         })
