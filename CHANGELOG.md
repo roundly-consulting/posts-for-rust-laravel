@@ -23,6 +23,7 @@ All notable changes to `posts-for-rust-laravel` are documented in this file. The
 - A `posts.seo` value that isn't a JSON object (`"x"`, `5`, `[]`) reads as an empty bag instead of failing every query.
 - `sync_tags` on an unsaved post stores the post first instead of writing pivot rows for key 0; two concurrent syncs of the same new name share one tag.
 - Publish, schedule and archive move nothing and fire no event for a post deleted meanwhile; a status change that fills a missing slug takes sluggable's collision retry.
+- The reports moderation listener checks and moves the post under one row lock, so a post archived meanwhile is never revived to draft.
 
 ### Added
 

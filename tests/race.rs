@@ -99,6 +99,35 @@ async fn while_held<T>(
     Ok(done)
 }
 
+fn shared_moderation() -> Application {
+    shared("posts_race_moderation")
+}
+
+#[laravel::test(app = shared_moderation)]
+async fn moderation_never_revives_a_post_archived_meanwhile(app: Application) -> laravel::Result<()> {
+    if common::on_sqlite() {
+        return Ok(());
+    }
+    app.command("migrate:fresh --force").await.assert_successful();
+    let post = Post::factory().published().create().await?;
+    let reader = common::reader("Ada").await?;
+    let report = report(post.model_ref()).by(common::r(&reader)).reason("spam").create().await?;
+    let mut settings = PostsConfig::current();
+    settings.moderation_on_resolved = "draft".to_owned();
+    let held = post.clone();
+    while_held(
+        async move {
+            posts().await?.archive(&held).await?;
+            Ok(())
+        },
+        settings.scope(async { reports().await?.resolve(&report, Decision::new()).await }),
+    )
+    .await??;
+    let stored = Post::query().filter(Post::id.eq(post.id)).first().await?;
+    assert_eq!(stored.map(|post| post.status), Some(PostStatus::Archived));
+    Ok(())
+}
+
 fn shared_publish() -> Application {
     shared("posts_race_publish")
 }

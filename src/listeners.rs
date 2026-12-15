@@ -42,16 +42,27 @@ async fn unpublish(subject: Option<ModelRef>, action: OnResolved) -> laravel::Re
     let Some(id) = keys::post_id(&subject.id.to_string()) else {
         return Ok(());
     };
-    let Some(post) = Post::query().filter(Post::id.eq(id) & Post::kept()).first().await? else {
-        return Ok(());
-    };
-    if !matches!(post.status, PostStatus::Published | PostStatus::Scheduled) {
-        return Ok(());
-    }
-    match action {
-        OnResolved::Draft => post.unpublish().await?,
-        OnResolved::Archive => post.archive().await?,
-    };
+    // The check and the move share one transaction under the row lock: a moderator who archives
+    // the post meanwhile is seen, so a `Draft` action never revives an archived post.
+    crate::actions::transaction(async move || {
+        let Some(post) = Post::query()
+            .filter(Post::id.eq(id) & Post::kept())
+            .lock_for_update()
+            .first()
+            .await?
+        else {
+            return Ok(());
+        };
+        if !matches!(post.status, PostStatus::Published | PostStatus::Scheduled) {
+            return Ok(());
+        }
+        match action {
+            OnResolved::Draft => post.unpublish().await?,
+            OnResolved::Archive => post.archive().await?,
+        };
+        Ok(())
+    })
+    .await?;
     Ok(())
 }
 
