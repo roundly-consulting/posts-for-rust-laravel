@@ -32,6 +32,7 @@ laravel::db::migrations!(fn migrations = "database/migrations");
 /// # use reports_for_rust_laravel::ReportsServiceProvider;
 /// # use sluggable_for_rust_laravel::SluggableServiceProvider;
 /// # #[laravel::model::model(table = "users", morph = "user")] pub struct User { pub id: i64, pub name: String }
+/// # impl posts_for_rust_laravel::SoftDeletable for User {}
 /// # fn app(builder: laravel::foundation::ApplicationBuilder) -> laravel::foundation::ApplicationBuilder {
 /// builder.with_providers(|providers| {
 ///     providers.add(SluggableServiceProvider::default());
@@ -60,9 +61,10 @@ impl PostsServiceProvider {
     }
 
     /// Registers `M` as a possible post author: the JSON-LD author name is read from its
-    /// serialized `POSTS_JSON_LD_AUTHOR_ATTRIBUTE` field.
+    /// serialized `POSTS_JSON_LD_AUTHOR_ATTRIBUTE` field. [`SoftDeletable`](crate::SoftDeletable)
+    /// says whether it is soft-deleted: a trashed author is left out, as PHP's `morphTo` hides it.
     #[must_use]
-    pub fn author<M: Model + Serialize>(mut self) -> Self {
+    pub fn author<M: crate::SoftDeletable + Serialize>(mut self) -> Self {
         self.authors.register::<M>();
         self
     }

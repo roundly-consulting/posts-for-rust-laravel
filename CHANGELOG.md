@@ -41,6 +41,9 @@ All notable changes to `posts-for-rust-laravel` are documented in this file. The
   tables' ids and the author key are bound and stored lower case, as PHP's `HasUlids` writes them,
   so rows the PHP twin wrote match on PostgreSQL and SQLite. A ULID-keyed author model's key field
   is a `LowerUlid`. A ULID reads in lower or upper case; mixed case is now `UnsupportedKey`.
+- `PostsServiceProvider::author::<M>()` requires the toolkit's `SoftDeletable` (re-exported): every
+  author model adds `impl SoftDeletable for User {}`, or `const DELETED_AT` for a soft-deleted one.
+  A trashed author is left out of the JSON-LD, as PHP's `morphTo` finds nothing for it.
 
 ### Added
 

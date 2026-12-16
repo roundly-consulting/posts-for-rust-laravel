@@ -39,7 +39,8 @@ cargo add approvals-for-rust-laravel          # reports moderate through approva
 cargo add package-toolkit-for-rust-laravel    # locale::set, to read another language
 ```
 
-`ModelRef`, `RefKey`, `async_trait` and the enums' `Helpers` are re-exported at the crate root.
+`ModelRef`, `RefKey`, `SoftDeletable`, `async_trait` and the enums' `Helpers` are re-exported at the
+crate root.
 
 The crate's `sqlite`, `postgres` and `mysql` features are for its standalone builds, tests and
 docs.rs only: your app's own `laravel-rust` driver feature (`database-postgres`, `database-mysql`
@@ -52,9 +53,10 @@ library, and are likeable and reportable, which moderates through approvals), na
 models:
 
 ```rust
-use posts_for_rust_laravel::{HasPosts, Post, PostsServiceProvider};
+use posts_for_rust_laravel::{HasPosts, Post, PostsServiceProvider, SoftDeletable};
 
 impl HasPosts for User {}
+impl SoftDeletable for User {} // or `const DELETED_AT` for a soft-deleted model
 
 Application::configure().with_providers(|providers| {
     providers.add(SluggableServiceProvider::default());

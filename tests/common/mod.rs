@@ -12,6 +12,7 @@ use laravel::model::{create, model};
 use laravel::testing::prelude::*;
 use likes_for_rust_laravel::{GivesLikes, LikesServiceProvider};
 use media_library_for_rust_laravel::MediaLibraryServiceProvider;
+use package_toolkit_for_rust_laravel::database::SoftDeletable;
 use package_toolkit_for_rust_laravel::reference::ModelRef;
 use posts_for_rust_laravel::events::{PostArchived, PostDrafted, PostPublished, PostScheduled};
 use posts_for_rust_laravel::{HasPosts, Post, PostsServiceProvider};
@@ -27,9 +28,15 @@ pub const DIR: &str = env!("CARGO_MANIFEST_DIR");
 pub struct Author {
     pub id: i64,
     pub name: String,
+    pub deleted_at: Option<laravel::time::Timestamp>,
 }
 
 impl HasPosts for Author {}
+
+/// Authors are soft-deleted (PHP `SoftDeletes`): a trashed one names no post.
+impl SoftDeletable for Author {
+    const DELETED_AT: Option<&'static str> = Some("deleted_at");
+}
 
 #[model(table = "readers", morph = "ReaderTestModel")]
 pub struct Reader {

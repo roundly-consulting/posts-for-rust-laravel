@@ -77,6 +77,9 @@ pub use translations::{LocaleValues, Translatable, Translations, locale_map};
 // status labels (`Helpers`) without adding the toolkit or the enums crate themselves.
 pub use enums_for_rust_laravel::Helpers;
 pub use package_toolkit_for_rust_laravel::async_trait;
+/// The host-model soft-delete hook every author model registered with
+/// [`PostsServiceProvider::author`] implements (`impl SoftDeletable for User {}`).
+pub use package_toolkit_for_rust_laravel::database::SoftDeletable;
 pub use package_toolkit_for_rust_laravel::reference::{ModelRef, RefKey};
 
 /// The view namespace: `posts::meta`, `posts::json-ld`.

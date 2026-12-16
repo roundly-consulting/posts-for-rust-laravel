@@ -80,6 +80,27 @@ async fn the_meta_tags_and_json_ld_follow_the_settings(app: Application) -> lara
 }
 
 #[laravel::test(app = common::create)]
+async fn a_trashed_author_is_left_out_like_phps_morph_to(_app: Application) -> laravel::Result<()> {
+    let mut author = common::author("Jane").await?;
+    let post = posts()
+        .await?
+        .draft()
+        .title("en", "Orphaned")
+        .by(common::r(&author))
+        .save()
+        .await?;
+    assert_eq!(post.to_json_ld().await?["author"]["name"], "Jane");
+    // PHP's `morphTo` hides a soft-deleted author, so the JSON-LD names none.
+    laravel::model::update!(author {
+        deleted_at: Some(laravel::time::Timestamp::now())
+    })
+    .await?;
+    let json_ld = serde_json::Value::Object(post.to_json_ld().await?);
+    assert!(json_ld.get("author").is_none(), "{json_ld}");
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
 async fn a_bare_post_has_lean_output(app: Application) -> laravel::Result<()> {
     let _ = &app;
     let post = posts().await?.draft().title("en", "Bare").save().await?;

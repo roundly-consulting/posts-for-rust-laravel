@@ -1,12 +1,13 @@
 //! The host models a post's author may be, registered with
 //! [`PostsServiceProvider::author`](crate::PostsServiceProvider::author): the JSON-LD author name
-//! is read from the loaded author (the PHP `morphTo` author).
+//! is read from the loaded author (the PHP `morphTo` author). A trashed author is none, as PHP's
+//! `morphTo` applies the author model's `SoftDeletes` scope.
 
 use std::collections::BTreeMap;
 use std::future::Future;
 use std::pin::Pin;
 
-use laravel::model::Model;
+use package_toolkit_for_rust_laravel::database::{SoftDeletable, query_without_trashed};
 use package_toolkit_for_rust_laravel::reference::ModelRef;
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -22,7 +23,7 @@ pub struct Authors {
     loaders: BTreeMap<&'static str, Loader>,
 }
 
-fn load<M: Model + Serialize>(id: String) -> Loaded {
+fn load<M: SoftDeletable + Serialize>(id: String) -> Loaded {
     Box::pin(async move {
         // A canonical integer is tried as one first (`"05"` stays text for string keys).
         let key = match package_toolkit_for_rust_laravel::reference::parse_int_key(&id) {
@@ -33,10 +34,7 @@ fn load<M: Model + Serialize>(id: String) -> Loaded {
         let Ok(key) = key else {
             return Ok(None);
         };
-        let Some(model) = package_toolkit_for_rust_laravel::database::query::<M>()
-            .find(key)
-            .await?
-        else {
+        let Some(model) = query_without_trashed::<M>().find(key).await? else {
             return Ok(None);
         };
         Ok(match serde_json::to_value(&model) {
@@ -48,7 +46,7 @@ fn load<M: Model + Serialize>(id: String) -> Loaded {
 
 impl Authors {
     /// Registers `M` as a possible author.
-    pub fn register<M: Model + Serialize>(&mut self) {
+    pub fn register<M: SoftDeletable + Serialize>(&mut self) {
         self.loaders.insert(M::META.morph, load::<M>);
     }
 
@@ -59,7 +57,7 @@ impl Authors {
     }
 
     /// The serialized fields of `author`, or `None` when its model isn't registered or the row is
-    /// gone.
+    /// gone or trashed.
     ///
     /// # Errors
     ///

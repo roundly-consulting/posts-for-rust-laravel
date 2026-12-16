@@ -8,6 +8,7 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
         .create("authors", |table| {
             table.id();
             table.string("name");
+            table.timestamp("deleted_at").nullable();
         })
         .await?;
     tx.schema()
