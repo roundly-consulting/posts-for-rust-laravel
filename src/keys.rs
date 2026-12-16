@@ -16,9 +16,11 @@ compile_error!("enable one of the `ulid-keys` and `uuid-keys` features, not both
 /// with the `ulid-ids` / `uuid-ids` feature (`POSTS_PRIMARY_KEY_TYPE`).
 #[cfg(not(any(feature = "ulid-ids", feature = "uuid-ids")))]
 pub type PostId = i64;
-/// The key of a post, category or tag (the `ulid-ids` feature).
+/// The key of a post, category or tag (the `ulid-ids` feature): the toolkit's
+/// [`LowerUlid`](package_toolkit_for_rust_laravel::ulid::LowerUlid), bound and stored lower case as
+/// PHP's `HasUlids` writes it.
 #[cfg(feature = "ulid-ids")]
-pub type PostId = laravel::str::Ulid;
+pub type PostId = package_toolkit_for_rust_laravel::ulid::LowerUlid;
 /// The key of a post, category or tag (the `uuid-ids` feature).
 #[cfg(feature = "uuid-ids")]
 pub type PostId = laravel::str::Uuid;
@@ -27,12 +29,26 @@ pub type PostId = laravel::str::Uuid;
 /// feature (`POSTS_KEY_TYPE`).
 #[cfg(not(any(feature = "ulid-keys", feature = "uuid-keys")))]
 pub type AuthorId = i64;
-/// The key of an author model (the `ulid-keys` feature).
+/// The key of an author model (the `ulid-keys` feature): the toolkit's
+/// [`LowerUlid`](package_toolkit_for_rust_laravel::ulid::LowerUlid), bound and stored lower case.
 #[cfg(feature = "ulid-keys")]
-pub type AuthorId = laravel::str::Ulid;
+pub type AuthorId = package_toolkit_for_rust_laravel::ulid::LowerUlid;
 /// The key of an author model (the `uuid-keys` feature).
 #[cfg(feature = "uuid-keys")]
 pub type AuthorId = laravel::str::Uuid;
+
+/// The key of a row not stored yet: `0`, the nil UUID or the all-zero ULID (`LowerUlid` has no
+/// `Default`). [`Post::exists`](crate::Post::exists) compares against it.
+#[cfg(not(feature = "ulid-ids"))]
+pub(crate) fn unsaved_id() -> PostId {
+    PostId::default()
+}
+
+/// The key of a row not stored yet: the all-zero ULID (`LowerUlid` has no `Default`).
+#[cfg(feature = "ulid-ids")]
+pub(crate) fn unsaved_id() -> PostId {
+    laravel::str::Ulid::from(0_u128).into()
+}
 
 /// The id type this build stores for the posts tables (`bigint`, `ulid` or `uuid`).
 pub const fn primary_key_type() -> &'static str {
@@ -58,7 +74,7 @@ pub const fn author_key_type() -> &'static str {
 
 /// `key` as a key of `T`. On a bigint build only the canonical integer spelling counts
 /// ([`RefKey::as_int`]): `"5"` and `5`, never `"05"`, `"+5"`, `" 5"` or `"-5"`, so one row never
-/// answers to many keys.
+/// answers to many keys. A ULID reads all lower or all upper case, never mixed.
 fn parse<T: std::str::FromStr>(key: &RefKey, bigint: bool) -> Option<T> {
     if bigint {
         return key.as_int().filter(|id| *id >= 0)?.to_string().parse().ok();

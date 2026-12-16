@@ -51,7 +51,7 @@ pub(crate) fn hydrate(data: &data::CreatePost) -> Result<Post, PostsError> {
     if data.status == PostStatus::Scheduled && data.published_at.is_none() {
         return Err(PostsError::ScheduledWithoutDate);
     }
-    let id = serde_json::to_value(keys::PostId::default()).unwrap_or_default();
+    let id = serde_json::to_value(keys::unsaved_id()).unwrap_or_default();
     let mut post: Post = serde_json::from_value(serde_json::json!({ "id": id, "status": data.status }))
         .map_err(|error| PostsError::Framework(laravel::Error::msg(error.to_string())))?;
     post.published_at = match data.published_at {

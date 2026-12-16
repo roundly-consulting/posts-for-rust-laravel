@@ -60,7 +60,8 @@ fn create() -> Application {
 fn author_key() -> &'static str {
     match author_key_type() {
         "uuid" => "0192f5d2-8c3a-7b1e-9f4d-2a6b8c0d1e2f",
-        "ulid" => "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+        // PHP's `HasUlids` spelling.
+        "ulid" => "01arz3ndektsv4rrffq69g5fav",
         _ => "5",
     }
 }
@@ -128,4 +129,34 @@ async fn the_settings_must_name_the_compiled_key_types() {
         let booted = configure(&[(key, value)]).create().boot().await;
         assert!(booted.is_err(), "{key}={value} booted");
     }
+}
+
+#[cfg(any(feature = "ulid-ids", feature = "ulid-keys"))]
+#[laravel::test(app = create)]
+async fn ulids_are_stored_lower_case_and_read_in_either_case(_app: Application) -> laravel::Result<()> {
+    let author = ModelRef::new("author", author_key());
+    let api = posts().await?;
+    let post = api.draft().title("en", "Lower").by(author).save().await?;
+    // PHP's `HasUlids` spelling, so rows either twin wrote match on PostgreSQL and SQLite.
+    let lower = |texts: Vec<String>| texts.iter().all(|text| *text == text.to_ascii_lowercase());
+    if primary_key_type() == "ulid" {
+        let ids: Vec<String> = laravel::db::table("posts").select(["id"]).pluck("id").await?;
+        assert!(lower(ids.clone()), "{ids:?}");
+        assert_eq!(ids, vec![post.id.to_string()]);
+    }
+    if author_key_type() == "ulid" {
+        let authors: Vec<String> = laravel::db::table("posts")
+            .select(["author_id"])
+            .pluck("author_id")
+            .await?;
+        assert_eq!(authors, vec![author_key().to_ascii_lowercase()]);
+        for spelling in [author_key().to_ascii_lowercase(), author_key().to_ascii_uppercase()] {
+            assert_eq!(
+                api.by(&ModelRef::new("author", spelling.as_str()))?.count().await?,
+                1,
+                "{spelling}"
+            );
+        }
+    }
+    Ok(())
 }

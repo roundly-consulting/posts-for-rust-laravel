@@ -37,6 +37,10 @@ All notable changes to `posts-for-rust-laravel` are documented in this file. The
   `Post`, `Category` and `Tag` implement the toolkit's `SoftDeletable` (`deleted_at`), which
   sluggable now requires, so the companion crates hide a trashed row where PHP's `SoftDeletes`
   scope does.
+- With `ulid-ids` / `ulid-keys`, `PostId` / `AuthorId` are the toolkit's `LowerUlid`: the posts
+  tables' ids and the author key are bound and stored lower case, as PHP's `HasUlids` writes them,
+  so rows the PHP twin wrote match on PostgreSQL and SQLite. A ULID-keyed author model's key field
+  is a `LowerUlid`. A ULID reads in lower or upper case; mixed case is now `UnsupportedKey`.
 
 ### Added
 

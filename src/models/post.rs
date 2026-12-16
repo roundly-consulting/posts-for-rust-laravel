@@ -252,7 +252,7 @@ impl Post {
     /// Whether it has been stored.
     #[must_use]
     pub fn exists(&self) -> bool {
-        self.id != PostId::default()
+        self.id != crate::keys::unsaved_id()
     }
 
     /// The author, if it has one.
