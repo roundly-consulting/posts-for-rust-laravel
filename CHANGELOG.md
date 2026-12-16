@@ -33,6 +33,10 @@ All notable changes to `posts-for-rust-laravel` are documented in this file. The
 ### Changed
 
 - `PostFactory::for_author` returns a `Result` instead of panicking on a key that doesn't fit.
+- Builds on Laravel Rust 0.3 (`laravel-rust = "0.3"`); migrations take 0.3's `Transaction`.
+  `Post`, `Category` and `Tag` implement the toolkit's `SoftDeletable` (`deleted_at`), which
+  sluggable now requires, so the companion crates hide a trashed row where PHP's `SoftDeletes`
+  scope does.
 
 ### Added
 

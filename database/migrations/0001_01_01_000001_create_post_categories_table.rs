@@ -2,9 +2,9 @@
 //! per-locale name and slug, and a position, soft-deleted, with one unique slug index per
 //! supported locale.
 
-use laravel::db::AnyTransaction;
+use laravel::db::Transaction;
 
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .create("post_categories", |table| {
             #[cfg(not(any(feature = "ulid-ids", feature = "uuid-ids")))]

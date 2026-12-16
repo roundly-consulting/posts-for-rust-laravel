@@ -1,9 +1,9 @@
 //! The tags (the PHP twin's `create_post_tags_table`): a per-locale name and slug, soft-deleted,
 //! with one unique slug index per supported locale.
 
-use laravel::db::AnyTransaction;
+use laravel::db::Transaction;
 
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .create("post_tags", |table| {
             #[cfg(not(any(feature = "ulid-ids", feature = "uuid-ids")))]

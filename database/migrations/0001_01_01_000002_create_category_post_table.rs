@@ -1,8 +1,8 @@
 //! The posts ↔ categories pivot (the PHP twin's `create_category_post_table`).
 
-use laravel::db::AnyTransaction;
+use laravel::db::Transaction;
 
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .create("category_post", |table| {
             // Both sides reference the posts tables' own keys (`POSTS_PRIMARY_KEY_TYPE`).

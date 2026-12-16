@@ -5,8 +5,8 @@
 
 use std::sync::Arc;
 
-use laravel::db::AnyTransaction;
-use laravel::db::sqlx::AssertSqlSafe;
+use laravel::db::AssertSqlSafe;
+use laravel::db::Transaction;
 use laravel::model::{Column, Model};
 use laravel::time::Timestamp;
 use sluggable_for_rust_laravel::{
@@ -65,7 +65,7 @@ pub(crate) async fn locales() -> Arc<dyn SlugLocales> {
 /// The create migrations' slug indexes (the PHP `PostSlugs::ensureIndexes`): one unique index per
 /// supported locale on `slug`, trashed rows included, while `POSTS_SLUGS_UNIQUE` is on. Locales
 /// added later get theirs from `sluggable:indexes`.
-pub(crate) async fn ensure_indexes(tx: &mut AnyTransaction<'_>, table: &str) -> laravel::Result<()> {
+pub(crate) async fn ensure_indexes(tx: &mut Transaction<'_>, table: &str) -> laravel::Result<()> {
     if !PostsConfig::current().slugs_unique {
         return Ok(());
     }

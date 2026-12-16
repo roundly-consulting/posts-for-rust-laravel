@@ -27,7 +27,9 @@ use crate::error::{PostsError, framework};
 
 /// Runs `work` in a transaction (a savepoint inside the caller's).
 pub(crate) async fn transaction<T>(work: impl AsyncFnOnce() -> Result<T, PostsError>) -> Result<T, PostsError> {
-    db::transaction(async move |_tx| work().await.map_err(framework))
+    // Boxed once here: 0.3's transaction futures are large enough to trip `large_futures` at
+    // every action that awaits this helper.
+    Box::pin(db::transaction(async move |_tx| work().await.map_err(framework)))
         .await
         .map_err(PostsError::lift)
 }

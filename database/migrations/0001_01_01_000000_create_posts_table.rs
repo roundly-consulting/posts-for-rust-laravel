@@ -2,9 +2,9 @@
 //! fields, the non-translatable SEO bag and the author morph, soft-deleted, with one unique slug
 //! index per supported locale.
 
-use laravel::db::AnyTransaction;
+use laravel::db::Transaction;
 
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     let nullable = crate::config::PostsConfig::current().author_nullable;
     tx.schema()
         .create("posts", |table| {

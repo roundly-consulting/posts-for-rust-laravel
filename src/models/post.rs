@@ -103,6 +103,13 @@ impl Hooks for Post {
     }
 }
 
+/// Soft-deleted (PHP `SoftDeletes`): the sluggable crate and the companions that require
+/// [`SoftDeletable`](package_toolkit_for_rust_laravel::database::SoftDeletable) hide a trashed row
+/// where PHP's scope would.
+impl package_toolkit_for_rust_laravel::database::SoftDeletable for Post {
+    const DELETED_AT: Option<&'static str> = Some("deleted_at");
+}
+
 impl Sluggable for Post {
     fn slug_options() -> SlugOptions<Self> {
         let settings = PostsConfig::current();

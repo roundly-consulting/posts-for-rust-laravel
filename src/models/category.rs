@@ -91,6 +91,13 @@ async fn guard_against_cycle(own: Option<&PostId>, parent: &PostId) -> Result<()
     Ok(())
 }
 
+/// Soft-deleted (PHP `SoftDeletes`): the sluggable crate and the companions that require
+/// [`SoftDeletable`](package_toolkit_for_rust_laravel::database::SoftDeletable) hide a trashed row
+/// where PHP's scope would.
+impl package_toolkit_for_rust_laravel::database::SoftDeletable for Category {
+    const DELETED_AT: Option<&'static str> = Some("deleted_at");
+}
+
 impl Sluggable for Category {
     fn slug_options() -> SlugOptions<Self> {
         SlugOptions::new([crate::slugs::definition(Self::slug, Self::name, Self::deleted_at).route_key(true)])
