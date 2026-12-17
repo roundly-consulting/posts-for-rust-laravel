@@ -16,11 +16,10 @@ compile_error!("enable one of the `ulid-keys` and `uuid-keys` features, not both
 /// with the `ulid-ids` / `uuid-ids` feature (`POSTS_PRIMARY_KEY_TYPE`).
 #[cfg(not(any(feature = "ulid-ids", feature = "uuid-ids")))]
 pub type PostId = i64;
-/// The key of a post, category or tag (the `ulid-ids` feature): the toolkit's
-/// [`LowerUlid`](package_toolkit_for_rust_laravel::ulid::LowerUlid), bound and stored lower case as
-/// PHP's `HasUlids` writes it.
+/// The key of a post, category or tag (the `ulid-ids` feature): the framework's `Ulid`, bound and
+/// stored lower case as PHP's `HasUlids` writes it.
 #[cfg(feature = "ulid-ids")]
-pub type PostId = package_toolkit_for_rust_laravel::ulid::LowerUlid;
+pub type PostId = laravel::str::Ulid;
 /// The key of a post, category or tag (the `uuid-ids` feature).
 #[cfg(feature = "uuid-ids")]
 pub type PostId = laravel::str::Uuid;
@@ -29,25 +28,25 @@ pub type PostId = laravel::str::Uuid;
 /// feature (`POSTS_KEY_TYPE`).
 #[cfg(not(any(feature = "ulid-keys", feature = "uuid-keys")))]
 pub type AuthorId = i64;
-/// The key of an author model (the `ulid-keys` feature): the toolkit's
-/// [`LowerUlid`](package_toolkit_for_rust_laravel::ulid::LowerUlid), bound and stored lower case.
+/// The key of an author model (the `ulid-keys` feature): the framework's `Ulid`, bound and stored
+/// lower case.
 #[cfg(feature = "ulid-keys")]
-pub type AuthorId = package_toolkit_for_rust_laravel::ulid::LowerUlid;
+pub type AuthorId = laravel::str::Ulid;
 /// The key of an author model (the `uuid-keys` feature).
 #[cfg(feature = "uuid-keys")]
 pub type AuthorId = laravel::str::Uuid;
 
-/// The key of a row not stored yet: `0`, the nil UUID or the all-zero ULID (`LowerUlid` has no
+/// The key of a row not stored yet: `0`, the nil UUID or the all-zero ULID (`Ulid` has no
 /// `Default`). [`Post::exists`](crate::Post::exists) compares against it.
 #[cfg(not(feature = "ulid-ids"))]
 pub(crate) fn unsaved_id() -> PostId {
     PostId::default()
 }
 
-/// The key of a row not stored yet: the all-zero ULID (`LowerUlid` has no `Default`).
+/// The key of a row not stored yet: the all-zero ULID (`Ulid` has no `Default`).
 #[cfg(feature = "ulid-ids")]
 pub(crate) fn unsaved_id() -> PostId {
-    laravel::str::Ulid::from(0_u128).into()
+    package_toolkit_for_rust_laravel::ulid::nil()
 }
 
 /// The id type this build stores for the posts tables (`bigint`, `ulid` or `uuid`).
@@ -75,11 +74,17 @@ pub const fn author_key_type() -> &'static str {
 /// `key` as a key of `T`. On a bigint build only the canonical integer spelling counts
 /// ([`RefKey::as_int`]): `"5"` and `5`, never `"05"`, `"+5"`, `" 5"` or `"-5"`, so one row never
 /// answers to many keys. A ULID reads all lower or all upper case, never mixed.
-fn parse<T: std::str::FromStr>(key: &RefKey, bigint: bool) -> Option<T> {
-    if bigint {
-        return key.as_int().filter(|id| *id >= 0)?.to_string().parse().ok();
+fn parse<T: std::str::FromStr>(key: &RefKey, kind: &str) -> Option<T> {
+    match kind {
+        "bigint" => key.as_int().filter(|id| *id >= 0)?.to_string().parse().ok(),
+        "ulid" => {
+            // `Ulid`'s own parser reads mixed case too.
+            let text = key.to_string();
+            package_toolkit_for_rust_laravel::ulid::parse_one_case(&text)?;
+            text.parse().ok()
+        }
+        _ => key.to_string().parse().ok(),
     }
-    key.to_string().parse().ok()
 }
 
 /// The author's stored key, or [`PostsError::UnsupportedKey`] when it doesn't fit this build's
@@ -89,13 +94,13 @@ fn parse<T: std::str::FromStr>(key: &RefKey, bigint: bool) -> Option<T> {
 ///
 /// [`PostsError::UnsupportedKey`].
 pub fn author_id(author: &ModelRef) -> Result<AuthorId, PostsError> {
-    parse(&author.id, author_key_type() == "bigint").ok_or_else(|| PostsError::UnsupportedKey(author.clone()))
+    parse(&author.id, author_key_type()).ok_or_else(|| PostsError::UnsupportedKey(author.clone()))
 }
 
 /// A post, category or tag key from its text (a route segment, a reference), when it fits this
 /// build's key type: a canonical integer on bigint builds (`"007"` is refused).
 pub fn post_id(key: &str) -> Option<PostId> {
-    parse(&RefKey::String(key.to_owned()), primary_key_type() == "bigint")
+    parse(&RefKey::String(key.to_owned()), primary_key_type())
 }
 
 /// The text of a key, as references and events carry it.
@@ -133,5 +138,37 @@ mod tests {
         }
         assert_eq!(text(&3), "3");
         assert_eq!(primary_key_type(), "bigint");
+    }
+
+    // One row never answers to many spellings: a ULID reads all lower or all upper case, never
+    // mixed (laravel-rust 0.4's `Ulid` parser would read it).
+    #[cfg(feature = "ulid-ids")]
+    #[test]
+    fn ulid_post_keys_read_one_case_only() {
+        let lower = "01arz3ndektsv4rrffq69g5fav";
+        let id = post_id(lower).map(|id| text(&id));
+        assert_eq!(id.as_deref(), Some(lower));
+        assert_eq!(
+            post_id(&lower.to_ascii_uppercase()).map(|id| text(&id)).as_deref(),
+            Some(lower)
+        );
+        assert_eq!(post_id("01arz3ndektsv4rrffq69g5faV"), None);
+        assert_eq!(post_id("01ARZ3NDEKTSV4RRFFQ69G5FAv"), None);
+    }
+
+    #[cfg(feature = "ulid-keys")]
+    #[test]
+    fn ulid_author_keys_read_one_case_only() {
+        let lower = "01arz3ndektsv4rrffq69g5fav";
+        assert_eq!(
+            author_id(&ModelRef::new("user", lower))
+                .map(|id| id.to_string())
+                .ok()
+                .as_deref(),
+            Some(lower)
+        );
+        assert!(author_id(&ModelRef::new("user", lower.to_ascii_uppercase())).is_ok());
+        assert!(author_id(&ModelRef::new("user", "01arz3ndektsv4rrffq69g5faV")).is_err());
+        assert!(author_id(&ModelRef::new("user", 5)).is_err());
     }
 }

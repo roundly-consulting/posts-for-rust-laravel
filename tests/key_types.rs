@@ -157,6 +157,9 @@ async fn ulids_are_stored_lower_case_and_read_in_either_case(_app: Application) 
                 "{spelling}"
             );
         }
+        // One author never answers to many spellings: mixed case is refused.
+        let mixed = ModelRef::new("author", "01arz3ndektsv4rrffq69g5faV");
+        assert!(api.by(&mixed).is_err());
     }
     Ok(())
 }
